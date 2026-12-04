@@ -1,4 +1,4 @@
-# Lotus Git Mobile
+# LGM (Lotus GitHub Manager)
 
 Android modular Git management app scaffold. Version: `1.0.0`.
 
@@ -40,7 +40,7 @@ For production, publish a signed checksum manifest and require verification.
 
 Android does not permit an ordinary third-party application to silently replace itself.
 This app downloads the APK and opens the system package installer. The user must confirm.
-On Android 8+, the user may need to allow installing unknown apps for Lotus Git Mobile.
+On Android 8+, the user may need to allow installing unknown apps for LGM.
 
 The APK used for an update must:
 - use the same `applicationId`

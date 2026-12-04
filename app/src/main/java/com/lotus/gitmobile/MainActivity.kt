@@ -61,7 +61,7 @@ private fun LotusApp() {
                 TopAppBar(
                     title = {
                         Column {
-                            Text("Lotus Git Mobile", fontWeight = FontWeight.Bold)
+                            Text("LGM", fontWeight = FontWeight.Bold)
                             Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -214,7 +214,7 @@ private fun LotusApp() {
             AlertDialog(
                 onDismissRequest = { showInstallPermission = false },
                 title = { Text("需要安装授权") },
-                text = { Text("Android 要求允许 Lotus Git Mobile 安装此来源的应用。请在系统设置中开启，然后返回应用点击安装。") },
+                text = { Text("Android 要求允许 LGM 安装此来源的应用。请在系统设置中开启，然后返回应用点击安装。") },
                 confirmButton = {
                     TextButton(onClick = {
                         showInstallPermission = false
