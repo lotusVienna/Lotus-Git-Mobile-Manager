@@ -4,8 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val appVersionCode = providers.gradleProperty("appVersionCode").orElse("7").get().toInt()
-val appVersionName = providers.gradleProperty("appVersionName").orElse("1.0.7").get()
+val appVersionCode = providers.gradleProperty("appVersionCode").orElse("1").get().toInt()
+val appVersionName = providers.gradleProperty("appVersionName").orElse("1.0.0").get()
 
 android {
     namespace = "com.lotus.gitmobile"

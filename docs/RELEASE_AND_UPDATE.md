@@ -56,6 +56,6 @@ The first signed release may require uninstalling an earlier debug-signed APK if
 After a verified APK download, LGM now immediately opens the Android package installer when install permission is already granted. If permission is missing, it opens the relevant Android settings flow; after returning with permission enabled, it automatically launches the installer. A persistent install button remains inside the update card as a fallback. The main page is vertically scrollable, and machine-readable version/hash lines are hidden from the user-facing release notes.
 
 
-## LGM 1.0.7 — flat proportional icon
+## LGM launcher icon alignment
 
-Compared with the supplied reference icons, the LGM white wordmark is set to approximately 80% of the square icon width, with no embossing, extrusion, or drop shadow. The adaptive foreground is scaled down separately to remain inside Android's adaptive-icon safe zone. The update/download/install flow from 1.0.6 is retained. GitHub Actions continues to generate automatic version codes, version names, and release tags.
+The launcher artwork uses a centered optical composition with a compact wordmark, subtle raised extrusion and a soft contact shadow. Legacy density assets and adaptive foreground assets are generated separately to respect Android's adaptive-icon safe zone. The round legacy icon uses a circular mask.
