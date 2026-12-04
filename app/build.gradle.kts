@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val appVersionCode = providers.gradleProperty("appVersionCode").orElse("3").get().toInt()
+val appVersionName = providers.gradleProperty("appVersionName").orElse("1.0.2").get()
+
 android {
     namespace = "com.lotus.gitmobile"
     compileSdk = 35
@@ -12,10 +15,29 @@ android {
         applicationId = "com.lotus.gitmobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = appVersionCode
+        versionName = appVersionName
         buildConfigField("String", "GITHUB_OWNER", "\"lotusVienna\"")
         buildConfigField("String", "GITHUB_REPO", "\"Lotus-Git-Mobile-Manager\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            val storePath = providers.gradleProperty("releaseStoreFile").orNull
+            if (!storePath.isNullOrBlank()) {
+                storeFile = file(storePath)
+                storePassword = providers.gradleProperty("releaseStorePassword").orNull
+                keyAlias = providers.gradleProperty("releaseKeyAlias").orNull
+                keyPassword = providers.gradleProperty("releaseKeyPassword").orNull
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures {
