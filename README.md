@@ -26,7 +26,7 @@ Edit `app/build.gradle.kts`:
 
 ```kotlin
 buildConfigField("String", "GITHUB_OWNER", "\"lotusVienna\"")
-buildConfigField("String", "GITHUB_REPO", "\"Lotus-Git-Mobile\"")
+buildConfigField("String", "GITHUB_REPO", "\"Lotus-Git-Mobile-Manager\"")
 ```
 
 Publish a GitHub Release with a version tag such as `v1.0.1` and attach the signed APK.

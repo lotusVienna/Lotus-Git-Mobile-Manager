@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Lotus-Git-Mobile"
+rootProject.name = "Lotus-Git-Mobile-Manager"
 include(":app", ":core:plugin-api")

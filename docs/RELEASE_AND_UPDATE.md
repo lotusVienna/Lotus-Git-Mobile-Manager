@@ -2,7 +2,7 @@
 
 1. Build a release APK using the same release keystore for every version.
 2. Increment both `versionCode` and `versionName` in `app/build.gradle.kts`.
-3. Create a GitHub Release in `lotusVienna/Lotus-Git-Mobile`.
+3. Create a GitHub Release in `lotusVienna/Lotus-Git-Mobile-Manager`.
 4. Use a tag such as `v1.0.1`.
 5. Attach the signed APK to the release.
 6. Publish the release.
