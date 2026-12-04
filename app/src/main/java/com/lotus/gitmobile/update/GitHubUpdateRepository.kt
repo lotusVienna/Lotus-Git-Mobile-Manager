@@ -23,6 +23,12 @@ class GitHubUpdateRepository(
             val code = connection.responseCode
             if (code !in 200..299) {
                 val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code == 404) {
+                    throw IllegalStateException(
+                        "尚未找到 GitHub Latest Release（HTTP 404）。请先向 main 推送一次代码，" +
+                            "或在 Actions 手动运行 LGM Android Build and Release；工作流会自动生成版本号并发布 Release。"
+                    )
+                }
                 throw IllegalStateException("GitHub API 返回 HTTP $code ${detail.take(250)}")
             }
             val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
@@ -37,13 +43,30 @@ class GitHubUpdateRepository(
             }
             val selected = apk ?: throw IllegalStateException("最新 Release 未找到 APK 附件")
             val tag = json.optString("tag_name")
+            val body = json.optString("body")
+            val versionFromNotes = Regex("(?m)^LGM_VERSION_NAME=(\\d+\\.\\d+\\.\\d+)\\s*$")
+                .find(body)?.groupValues?.get(1)
+            val numericTag = tag.removePrefix("v").removePrefix("V").toIntOrNull()
+            val semanticTag = tag.removePrefix("v").removePrefix("V")
+                .takeIf { it.matches(Regex("\\d+\\.\\d+\\.\\d+")) }
+            val versionName = versionFromNotes ?: semanticTag
+                ?: numericTag?.let { "1.0.$it" }
+                ?: throw IllegalStateException("Release 版本号格式无法识别：$tag")
+            val digest = selected.optString("digest")
+            val apiSha256 = digest.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
+            val notesSha256 = Regex("(?m)^LGM_SHA256=([a-fA-F0-9]{64})\\s*$")
+                .find(body)?.groupValues?.get(1)
+            val sha256 = apiSha256 ?: notesSha256
+                ?: throw IllegalStateException(
+                    "最新 Release 的 APK 缺少可信 SHA-256 摘要。为保证更新安全，LGM 已拒绝安装。"
+                )
             return ReleaseInfo(
                 tagName = tag,
-                versionName = tag.removePrefix("v").removePrefix("V"),
+                versionName = versionName,
                 name = json.optString("name", tag),
-                body = json.optString("body"),
+                body = body,
                 apkUrl = selected.getString("browser_download_url"),
-                sha256 = selected.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:"),
+                sha256 = sha256,
                 htmlUrl = json.optString("html_url")
             )
         } finally {

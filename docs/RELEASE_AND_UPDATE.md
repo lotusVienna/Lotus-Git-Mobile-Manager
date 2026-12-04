@@ -1,62 +1,51 @@
-# LGM automated build and release
+# LGM automatic build, versioning and release
 
-## What happens automatically
+## Automatic publishing
 
-- A push to `main` or `master` builds a **debug APK** and stores it in Actions Artifacts for 14 days.
-- Pushing a version tag such as `v1.0.2` starts the **release pipeline**.
-- The release pipeline builds a **signed release APK**, calculates its SHA-256 checksum, creates a GitHub Release, and uploads both files.
-- LGM's in-app updater reads the latest published GitHub Release and downloads its APK asset.
+LGM follows the run-number publishing pattern used by the supplied Xiaozhangben project.
 
-## One-time signing setup (required before the first release)
+Whenever code is pushed to `main`/`master` (except Markdown and `docs/**`-only changes), or the workflow is started manually:
 
-Android requires every update to use the same signing certificate as the installed app. Keep the keystore and its passwords private and make a secure offline backup. If the keystore is lost, users generally cannot install updates over the existing app.
+1. GitHub Actions reads its automatically increasing `github.run_number`.
+2. Android `versionCode` is set to that number.
+3. Android `versionName` becomes `1.0.<run_number>`.
+4. The release APK is signed with the configured keystore.
+5. GitHub Release `v<run_number>` is created automatically.
+6. The APK and `.sha256` checksum file are uploaded.
+7. Release notes include machine-readable `LGM_VERSION_NAME` and `LGM_SHA256` values for the in-app updater.
 
-Create a PKCS#12 keystore once on a trusted computer with JDK `keytool`:
+Example: workflow run number `30` produces versionName `1.0.30`, versionCode `30`, and GitHub Release tag `v30`.
 
-```powershell
-keytool -genkeypair -v -keystore lgm-release-key.p12 -storetype PKCS12 -alias lgm -keyalg RSA -keysize 2048 -validity 10000
-```
+No manual version editing and no manual Git tag creation are required. The workflow run number may skip numbers if a run is cancelled or fails; this is normal. A failed run does not publish a Release.
 
-Convert the keystore file to Base64 in PowerShell and copy the result:
+## One-time signing setup
 
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes(".\\lgm-release-key.p12")) | Set-Clipboard
-```
+The same four GitHub Actions repository secrets used by the existing LGM release configuration are required:
 
-In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret** and add these four secrets:
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
 
-| Secret name | Value |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | Base64 text copied from the command above |
-| `ANDROID_KEYSTORE_PASSWORD` | Keystore password chosen during key creation |
-| `ANDROID_KEY_ALIAS` | `lgm` |
-| `ANDROID_KEY_PASSWORD` | Key password chosen during key creation |
+The Base64 value must decode to the same keystore file, and the alias/passwords must match that keystore. Keep the original keystore and passwords backed up securely. Every release must use the same signing certificate for in-place Android updates.
 
-Never commit the `.p12` keystore or passwords into the repository or include them in a source ZIP.
+If reusing a signing key from another app, confirm that it is the exact same keystore and alias, not merely secrets with matching names. Sharing a key couples the security of those apps.
 
-> Important: if an APK is already installed on a phone, the release signing key must match that APK's signing certificate for an in-place update. The earlier cloud-built debug APK was signed with an ephemeral runner debug key, so the first signed release may require uninstalling that debug APK before installing the first signed LGM release. Back up any app data first.
+## How to publish
 
-## Publish a version
+Normal workflow:
 
-1. Update source code and commit it to `main`.
-2. Create and push a new tag, for example:
+1. Commit and push code to `main`.
+2. Open **Actions → LGM Android Build and Release**.
+3. Wait for the run to complete.
+4. Open **Releases** and verify that the new `LGM 1.0.N` release contains:
+   - `LGM-1.0.N.apk`
+   - `LGM-1.0.N.apk.sha256`
 
-```bash
-git tag v1.0.2
-git push origin v1.0.2
-```
+You can also use **Run workflow** to publish manually. Both paths use the same automatic run number. Do not manually create tags; the workflow creates `vN`.
 
-3. GitHub Actions automatically builds the signed APK and creates the Release.
-4. Open **Releases** and verify that `LGM-1.0.2.apk` and its `.sha256` file are attached.
+## In-app updater
 
-The workflow derives the Android `versionName` from the tag. It calculates `versionCode` as:
+The updater queries the latest GitHub Release, reads `LGM_VERSION_NAME` and `LGM_SHA256` from its release notes (or uses GitHub's asset digest when available), downloads the APK, verifies SHA-256, and opens the Android package installer. Android still requires the user to confirm installation; ordinary apps cannot silently install updates.
 
-`major × 1,000,000 + minor × 1,000 + patch`
-
-Use strictly increasing `vMAJOR.MINOR.PATCH` tags. Do not reuse a published tag.
-
-## Notes
-
-- The workflow does not silently install updates. Android displays its package installer and requires the user to confirm.
-- GitHub Actions needs repository `contents: write` permission to publish Releases.
-- Do not upload debug APKs as production Release assets.
+The first signed release may require uninstalling an earlier debug-signed APK if its signing certificate differs. Back up app data first.

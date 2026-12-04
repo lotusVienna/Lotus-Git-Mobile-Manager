@@ -203,7 +203,7 @@ private fun LotusApp() {
                         Text("Settings", style = MaterialTheme.typography.headlineSmall)
                         InfoCard("更新源", "GitHub Releases")
                         InfoCard("仓库", "${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}")
-                        InfoCard("安全", "下载后优先使用 Release 附件 digest SHA-256 校验")
+                        InfoCard("安全", "自动发布附带 SHA-256；校验失败或缺少摘要时拒绝安装")
                         Text("注意：公开仓库无需 Token；私有仓库更新源需要后续加入授权支持。")
                     }
                 }
