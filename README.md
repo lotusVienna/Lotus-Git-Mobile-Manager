@@ -68,3 +68,8 @@ Never lose the release signing keystore. If the signing key changes, Android wil
 ## Automated GitHub Releases
 
 Push a semantic version tag such as `v1.0.2` to trigger a signed APK build and automatic GitHub Release. One-time GitHub signing secrets are required first. See [docs/RELEASE_AND_UPDATE.md](docs/RELEASE_AND_UPDATE.md).
+
+
+## Version 1.0.7 icon update
+
+The LGM wordmark is now a flat, shadow-free mark sized to approximately 80% of the legacy icon canvas width, matching the broad wordmark proportion of the supplied ComicBox icon. The adaptive foreground uses a smaller safe-zone version. The default local build version is 1.0.7; GitHub Actions still assigns automatic build numbers and release tags.
