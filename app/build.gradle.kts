@@ -15,7 +15,7 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         buildConfigField("String", "GITHUB_OWNER", "\"lotusVienna\"")
-        buildConfigField("String", "GITHUB_REPO", "\"Lotus-Git-Mobile\"")
+        buildConfigField("String", "GITHUB_REPO", "\"Lotus-Git-Mobile-Manager\"")
     }
 
     buildFeatures {
