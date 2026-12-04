@@ -2,11 +2,15 @@ package com.lotus.gitmobile
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -46,6 +50,17 @@ private fun LotusApp() {
     var progress by remember { mutableIntStateOf(0) }
     var showInstallPermission by remember { mutableStateOf(false) }
     val updater = remember { UpdateManager(context) }
+    val installSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        val file = downloadedFile
+        if (file != null && updater.canRequestInstallPackages()) {
+            runCatching { updater.install(file) }
+                .onFailure { status = "无法启动安装器：${it.message ?: "未知错误"}" }
+        } else if (file != null) {
+            status = "尚未获得安装授权。请开启允许此来源安装应用，然后点击安装更新。"
+        }
+    }
     val registry = remember {
         PluginRegistry(
             PluginContext(BuildConfig.VERSION_NAME, context.filesDir.absolutePath)
@@ -90,7 +105,7 @@ private fun LotusApp() {
             }
         ) { padding ->
             Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 when (page) {
@@ -129,7 +144,12 @@ private fun LotusApp() {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("发现新版本：${latest.name}", fontWeight = FontWeight.Bold)
                                     Text("版本：${latest.versionName}")
-                                    if (latest.body.isNotBlank()) Text(latest.body.take(600))
+                                    val displayNotes = latest.body
+                                        .lineSequence()
+                                        .filterNot { it.startsWith("LGM_VERSION_NAME=") || it.startsWith("LGM_SHA256=") }
+                                        .joinToString("\n")
+                                        .trim()
+                                    if (displayNotes.isNotBlank()) Text(displayNotes.take(240))
                                     Button(
                                         enabled = !downloading,
                                         onClick = {
@@ -141,6 +161,11 @@ private fun LotusApp() {
                                                     val file = updater.download(latest) { progress = it }
                                                     downloadedFile = file
                                                     status = "下载完成，SHA-256 校验通过"
+                                                    if (updater.canRequestInstallPackages()) {
+                                                        updater.install(file)
+                                                    } else {
+                                                        showInstallPermission = true
+                                                    }
                                                 } catch (e: Exception) {
                                                     status = e.message ?: "下载失败"
                                                 } finally {
@@ -150,21 +175,27 @@ private fun LotusApp() {
                                         },
                                         modifier = Modifier.fillMaxWidth()
                                     ) { Text(if (downloading) "下载中 $progress%" else "下载并准备安装") }
-                                    if (downloading) LinearProgressIndicator(
-                                        progress = { progress / 100f },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
+                                    if (downloading) {
+                                        LinearProgressIndicator(
+                                            progress = { progress / 100f },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                    downloadedFile?.let { file ->
+                                        Button(
+                                            onClick = {
+                                                if (updater.canRequestInstallPackages()) {
+                                                    runCatching { updater.install(file) }
+                                                        .onFailure { status = "无法启动安装器：${it.message ?: "未知错误"}" }
+                                                } else {
+                                                    showInstallPermission = true
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text("安装已下载的更新") }
+                                    }
                                 }
                             }
-                        }
-                        downloadedFile?.let { file ->
-                            Button(
-                                onClick = {
-                                    if (updater.canRequestInstallPackages()) updater.install(file)
-                                    else showInstallPermission = true
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("安装已下载的更新") }
                         }
                     }
                     Page.REPOS -> {
@@ -218,7 +249,7 @@ private fun LotusApp() {
                 confirmButton = {
                     TextButton(onClick = {
                         showInstallPermission = false
-                        updater.openInstallPermissionSettings()
+                        installSettingsLauncher.launch(updater.installPermissionSettingsIntent())
                     }) { Text("打开系统设置") }
                 },
                 dismissButton = {

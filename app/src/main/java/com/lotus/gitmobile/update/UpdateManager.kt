@@ -77,14 +77,18 @@ class UpdateManager(private val context: Context) {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             context.packageManager.canRequestPackageInstalls()
 
-    fun openInstallPermissionSettings() {
+    fun installPermissionSettingsIntent(): Intent =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val intent = Intent(
+            Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
+            )
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
         }
+
+    fun openInstallPermissionSettings() {
+        context.startActivity(installPermissionSettingsIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     fun install(file: File) {

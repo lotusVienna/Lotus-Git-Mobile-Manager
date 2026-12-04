@@ -49,3 +49,8 @@ You can also use **Run workflow** to publish manually. Both paths use the same a
 The updater queries the latest GitHub Release, reads `LGM_VERSION_NAME` and `LGM_SHA256` from its release notes (or uses GitHub's asset digest when available), downloads the APK, verifies SHA-256, and opens the Android package installer. Android still requires the user to confirm installation; ordinary apps cannot silently install updates.
 
 The first signed release may require uninstalling an earlier debug-signed APK if its signing certificate differs. Back up app data first.
+
+
+## Update installation UX
+
+After a verified APK download, LGM now immediately opens the Android package installer when install permission is already granted. If permission is missing, it opens the relevant Android settings flow; after returning with permission enabled, it automatically launches the installer. A persistent install button remains inside the update card as a fallback. The main page is vertically scrollable, and machine-readable version/hash lines are hidden from the user-facing release notes.
