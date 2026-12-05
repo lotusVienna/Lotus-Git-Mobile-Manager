@@ -75,3 +75,19 @@ Push a semantic version tag such as `v1.0.2` to trigger a signed APK build and a
 See [Plugin System 2.0](docs/PLUGIN_SYSTEM_V2.md) for the plugin manifest standard,
 Semantic Versioning, dependency checks, lifecycle persistence, permission grants,
 per-plugin configuration, and the current security boundary.
+
+## LGM v1.2 — GitHub account and repository browser
+
+- Connect a GitHub account with a Personal Access Token (PAT).
+- Validate the token against `GET /user` before saving it.
+- Store the token encrypted with AES-GCM; the AES key is generated and held by Android Keystore.
+- Restore the saved connection and list repositories available to the authenticated user (including repositories shared through collaboration or organization membership, subject to token permissions).
+- Search repositories by full name or description and open the repository on GitHub.
+
+### Token permissions
+
+Prefer a fine-grained PAT restricted to the repositories you need. Grant repository **Metadata: Read-only** to list repositories. Organization repositories may also require organization approval or membership authorization. Do not share your token or commit it to source control.
+
+### v1.2 scope boundary
+
+This release implements GitHub authentication and repository discovery. It does **not** yet implement native Git clone/fetch/pull/commit/push, local working-tree management, branch operations, or conflict resolution. Opening a repository in GitHub is not a substitute for those Git operations; those are the next development stage.

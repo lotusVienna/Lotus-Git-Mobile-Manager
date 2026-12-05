@@ -1,12 +1,16 @@
 package com.lotus.gitmobile
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -15,8 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.lotus.gitmobile.plugin.PluginManager
+import com.lotus.gitmobile.github.GitHubApi
+import com.lotus.gitmobile.github.GitHubAccount
+import com.lotus.gitmobile.github.GitHubRepository
+import com.lotus.gitmobile.security.TokenVault
 import com.lotus.gitmobile.pluginapi.PluginDescriptor
 import com.lotus.gitmobile.pluginapi.PluginState
 import com.lotus.gitmobile.update.ReleaseInfo
@@ -66,6 +75,34 @@ private fun LotusApp() {
     var configPlugin by remember { mutableStateOf<PluginDescriptor?>(null) }
     var configKey by remember { mutableStateOf("example") }
     var configValue by remember { mutableStateOf("") }
+    val tokenVault = remember { TokenVault(context) }
+    var githubAccount by remember { mutableStateOf<GitHubAccount?>(null) }
+    var githubRepos by remember { mutableStateOf<List<GitHubRepository>>(emptyList()) }
+    var githubBusy by remember { mutableStateOf(false) }
+    var githubMessage by remember { mutableStateOf("") }
+    var showTokenDialog by remember { mutableStateOf(false) }
+    var tokenInput by remember { mutableStateOf("") }
+    var repoSearch by remember { mutableStateOf("") }
+    val githubPluginReady = pluginManager.all().firstOrNull { it.id == "com.lotus.plugin.github" }?.let { plugin ->
+        plugin.state == PluginState.ENABLED &&
+            plugin.grantedPermissions.contains("network.access") &&
+            plugin.grantedPermissions.contains("github.access")
+    } == true
+
+    LaunchedEffect(Unit) {
+        val savedToken = tokenVault.read()
+        if (savedToken != null && githubPluginReady) {
+            githubBusy = true
+            try {
+                val api = GitHubApi(savedToken)
+                githubAccount = api.getAccount()
+                githubRepos = api.getRepositories()
+                githubMessage = "已恢复 GitHub 连接"
+            } catch (e: Exception) {
+                githubMessage = e.message ?: "恢复 GitHub 连接失败"
+            } finally { githubBusy = false }
+        }
+    }
 
     MaterialTheme(
         colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
@@ -199,8 +236,80 @@ private fun LotusApp() {
                     }
                     Page.REPOS -> {
                         Text("Repositories", style = MaterialTheme.typography.headlineSmall)
-                        Text("仓库管理界面框架。下一阶段接入 Clone、Fetch、Commit、Push、Pull。")
-                        InfoCard("尚未连接仓库", "通过后续 Git 插件添加本地仓库或 GitHub 仓库。")
+                        Text("GitHub 仓库浏览与管理入口。当前阶段支持账号连接、仓库读取和搜索。")
+                        if (githubAccount == null) {
+                            InfoCard("尚未连接 GitHub", "先在设置中添加 Personal Access Token，验证成功后即可读取你有权限访问的仓库。")
+                            Button(onClick = { showTokenDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("连接 GitHub")
+                            }
+                        } else {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(githubAccount!!.name, fontWeight = FontWeight.SemiBold)
+                                    Text("@${githubAccount!!.login}", style = MaterialTheme.typography.bodySmall)
+                                    Text("公开仓库 ${githubAccount!!.publicRepos} · 私有仓库 ${githubAccount!!.privateRepos}",
+                                        style = MaterialTheme.typography.bodySmall)
+                                    Text(githubAccount!!.htmlUrl, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            OutlinedTextField(
+                                value = repoSearch, onValueChange = { repoSearch = it },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                label = { Text("搜索仓库名称") }
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(enabled = !githubBusy && githubPluginReady, onClick = {
+                                    val savedToken = tokenVault.read()
+                                    if (savedToken == null) {
+                                        githubAccount = null
+                                        githubMessage = "没有找到已保存的 Token，请重新连接。"
+                                    } else scope.launch {
+                                        githubBusy = true
+                                        githubMessage = "正在刷新仓库…"
+                                        try {
+                                            githubRepos = GitHubApi(savedToken).getRepositories()
+                                            githubMessage = "已加载 ${githubRepos.size} 个仓库"
+                                        } catch (e: Exception) { githubMessage = e.message ?: "刷新失败" }
+                                        finally { githubBusy = false }
+                                    }
+                                }) { Text(if (githubBusy) "加载中…" else "刷新仓库") }
+                                OutlinedButton(onClick = { tokenInput = ""; showTokenDialog = true }) { Text("更换 Token") }
+                                OutlinedButton(onClick = {
+                                    tokenVault.delete(); githubAccount = null; githubRepos = emptyList()
+                                    githubMessage = "已断开 GitHub 账号"
+                                }) { Text("断开") }
+                            }
+                            if (!githubPluginReady) Text("请先在插件中心启用 GitHub Integration，并授权网络访问和 GitHub 访问权限。",
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            if (githubMessage.isNotBlank()) Text(githubMessage, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary)
+                            val filteredRepos = githubRepos.filter {
+                                it.fullName.contains(repoSearch, ignoreCase = true) || it.description.contains(repoSearch, ignoreCase = true)
+                            }
+                            if (filteredRepos.isEmpty()) {
+                                InfoCard(if (githubBusy) "正在加载" else "没有仓库", if (githubRepos.isEmpty()) "点击刷新仓库，获取 GitHub 仓库列表。" else "没有符合搜索条件的仓库。")
+                            }
+                            filteredRepos.forEach { repo ->
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(repo.fullName, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                            Text(if (repo.isPrivate) "PRIVATE" else "PUBLIC",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        if (repo.description.isNotBlank()) Text(repo.description, style = MaterialTheme.typography.bodySmall)
+                                        Text("默认分支：${repo.defaultBranch} · ★ ${repo.stars} · Fork ${repo.forks}",
+                                            style = MaterialTheme.typography.labelSmall)
+                                        OutlinedButton(onClick = {
+                                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repo.htmlUrl))) }
+                                                .onFailure { githubMessage = "无法打开仓库链接" }
+                                        }) { Text("在 GitHub 查看") }
+                                    }
+                                }
+                            }
+                        }
                     }
                     Page.PLUGINS -> {
                         Text("Plugin Center 2.0", style = MaterialTheme.typography.headlineSmall)
@@ -211,8 +320,8 @@ private fun LotusApp() {
                             Text(pluginMessage, color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pluginRows.forEach { item ->
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(pluginRows, key = { it.id }) { item ->
                                 Card {
                                     Column(Modifier.fillMaxWidth().padding(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -276,13 +385,60 @@ private fun LotusApp() {
                     }
                     Page.SETTINGS -> {
                         Text("Settings", style = MaterialTheme.typography.headlineSmall)
+                        InfoCard("GitHub 账号", if (githubAccount == null) "未连接" else "已连接：@${githubAccount!!.login}")
+                        Button(onClick = { tokenInput = ""; showTokenDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (githubAccount == null) "连接 GitHub" else "管理 GitHub Token")
+                        }
+                        InfoCard("Token 安全", "使用 Android Keystore 的 AES-GCM 加密，密钥不离开系统安全存储。")
                         InfoCard("更新源", "GitHub Releases")
                         InfoCard("仓库", "${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}")
                         InfoCard("安全", "自动发布附带 SHA-256；校验失败或缺少摘要时拒绝安装")
-                        Text("注意：公开仓库无需 Token；私有仓库更新源需要后续加入授权支持。")
                     }
                 }
             }
+        }
+
+        if (showTokenDialog) {
+            AlertDialog(
+                onDismissRequest = { showTokenDialog = false },
+                title = { Text("连接 GitHub") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("输入 GitHub Personal Access Token。请先启用 GitHub Integration 并授权网络访问、GitHub 访问。建议使用 Fine-grained token，并授予所需仓库 Metadata: Read 权限。")
+                        OutlinedTextField(
+                            value = tokenInput, onValueChange = { tokenInput = it },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("GitHub Token") }, placeholder = { Text("github_pat_…") },
+                            visualTransformation = PasswordVisualTransformation()
+                        )
+                        if (githubMessage.isNotBlank()) Text(githubMessage, color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !githubBusy && tokenInput.isNotBlank() && githubPluginReady, onClick = {
+                        val candidate = tokenInput.trim()
+                        scope.launch {
+                            githubBusy = true
+                            githubMessage = "正在验证 GitHub Token…"
+                            try {
+                                val api = GitHubApi(candidate)
+                                val verifiedAccount = api.getAccount()
+                                val loadedRepositories = api.getRepositories()
+                                tokenVault.save(candidate)
+                                githubAccount = verifiedAccount
+                                githubRepos = loadedRepositories
+                                githubMessage = "连接成功：@${verifiedAccount.login}，已读取 ${githubRepos.size} 个仓库"
+                                tokenInput = ""
+                                showTokenDialog = false
+                            } catch (e: Exception) {
+                                githubMessage = e.message ?: "连接 GitHub 失败"
+                            } finally { githubBusy = false }
+                        }
+                    }) { Text(if (githubBusy) "验证中…" else "验证并连接") }
+                },
+                dismissButton = { TextButton(onClick = { showTokenDialog = false }) { Text("取消") } }
+            )
         }
 
         configPlugin?.let { selected ->
