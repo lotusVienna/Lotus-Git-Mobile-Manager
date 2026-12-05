@@ -9,8 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -320,8 +318,10 @@ private fun LotusApp() {
                             Text(pluginMessage, color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(pluginRows, key = { it.id }) { item ->
+                        // This screen is already inside the outer verticalScroll Column.
+                        // Use a regular Column here to avoid an unbounded nested LazyColumn crash.
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pluginRows.forEach { item ->
                                 Card {
                                     Column(Modifier.fillMaxWidth().padding(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
