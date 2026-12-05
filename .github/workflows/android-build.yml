@@ -47,8 +47,8 @@ jobs:
         run: |
           set -euo pipefail
           VERSION_CODE="$BUILD_NUMBER"
-          VERSION_NAME="1.0.${BUILD_NUMBER}"
-          RELEASE_TAG="v${BUILD_NUMBER}"
+          VERSION_NAME="1.1.${BUILD_NUMBER}"
+          RELEASE_TAG="v1.1.${BUILD_NUMBER}"
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
