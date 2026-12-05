@@ -69,3 +69,8 @@ The wordmark retains its previous size. The complete logo artwork is shifted sli
 ## LGM V1.0.11 icon
 
 Updated launcher artwork to the approved solid-purple background with white LGM wordmark and the three lower-right slashes retained. The legacy density icons use the full-size artwork; the adaptive foreground is scaled into Android's safe zone. No updater or release workflow behavior was changed.
+
+
+## LGM icon alignment update
+
+The LGM wordmark has been slightly reduced and centered horizontally and vertically as the primary visual element. The three lower-right slashes remain as secondary decoration and do not affect the wordmark centering. Solid purple background retained.
