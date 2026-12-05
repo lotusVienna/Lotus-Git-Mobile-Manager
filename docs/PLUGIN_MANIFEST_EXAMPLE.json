@@ -1,0 +1,11 @@
+{
+  "id": "com.example.lgm.notes",
+  "name": "Notes Plugin",
+  "version": "1.0.0",
+  "author": "Example",
+  "description": "Example feature module",
+  "minCoreVersion": "1.1.0",
+  "maxCoreVersion": null,
+  "dependencies": [],
+  "permissions": ["file.import"]
+}

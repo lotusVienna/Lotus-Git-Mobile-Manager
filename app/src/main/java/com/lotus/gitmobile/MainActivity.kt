@@ -18,8 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.lotus.gitmobile.plugin.PluginRegistry
-import com.lotus.gitmobile.pluginapi.PluginContext
+import com.lotus.gitmobile.plugin.PluginManager
+import com.lotus.gitmobile.pluginapi.PluginDescriptor
+import com.lotus.gitmobile.pluginapi.PluginState
 import com.lotus.gitmobile.update.ReleaseInfo
 import com.lotus.gitmobile.update.UpdateManager
 import kotlinx.coroutines.launch
@@ -61,12 +62,12 @@ private fun LotusApp() {
             status = "尚未获得安装授权。请开启允许此来源安装应用，然后点击安装更新。"
         }
     }
-    val registry = remember {
-        PluginRegistry(
-            PluginContext(BuildConfig.VERSION_NAME, context.filesDir.absolutePath)
-        )
-    }
-    var pluginRows by remember { mutableStateOf(registry.all()) }
+    val pluginManager = remember { PluginManager(context, "1.1.0") }
+    var pluginRows by remember { mutableStateOf(pluginManager.all()) }
+    var pluginMessage by remember { mutableStateOf("") }
+    var configPlugin by remember { mutableStateOf<PluginDescriptor?>(null) }
+    var configKey by remember { mutableStateOf("example") }
+    var configValue by remember { mutableStateOf("") }
 
     MaterialTheme(
         colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
@@ -204,27 +205,72 @@ private fun LotusApp() {
                         InfoCard("尚未连接仓库", "通过后续 Git 插件添加本地仓库或 GitHub 仓库。")
                     }
                     Page.PLUGINS -> {
-                        Text("Plugin Center", style = MaterialTheme.typography.headlineSmall)
-                        Text("当前版本展示插件 API 与内置插件注册状态。外部插件下载/安装将在后续版本实现。")
+                        Text("Plugin Center 2.0", style = MaterialTheme.typography.headlineSmall)
+                        Text("插件标准、依赖检查、权限授权、独立配置与生命周期管理。")
+                        InfoCard("Plugin API", "Manifest + SemVer + Core 兼容性")
+                        InfoCard("安全模型", "当前仅执行内置可信模块；外部 ZIP 仅进行 Manifest 校验，不执行未知代码。")
+                        if (pluginMessage.isNotBlank()) {
+                            Text(pluginMessage, color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(pluginRows, key = { it.first.id }) { row ->
+                            items(pluginRows, key = { it.id }) { item ->
                                 Card {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(row.first.displayName, fontWeight = FontWeight.SemiBold)
-                                            Text("v${row.first.version} · ${row.first.description}",
-                                                style = MaterialTheme.typography.bodySmall)
-                                        }
-                                        Switch(
-                                            checked = row.second,
-                                            onCheckedChange = { enabled ->
-                                                runCatching { registry.setEnabled(row.first.id, enabled) }
-                                                pluginRows = registry.all()
+                                    Column(Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(item.displayName, fontWeight = FontWeight.SemiBold)
+                                                Text("v${item.version} · ${item.state}",
+                                                    style = MaterialTheme.typography.labelSmall)
+                                                Text(item.description, style = MaterialTheme.typography.bodySmall)
                                             }
-                                        )
+                                            Switch(
+                                                checked = item.state == PluginState.ENABLED,
+                                                enabled = item.state != PluginState.INCOMPATIBLE,
+                                                onCheckedChange = { turnOn ->
+                                                    runCatching {
+                                                        if (turnOn) pluginManager.enable(item.id)
+                                                        else pluginManager.disable(item.id)
+                                                        pluginMessage = if (turnOn) "已启用 ${item.displayName}" else "已禁用 ${item.displayName}"
+                                                    }.onFailure { pluginMessage = it.message ?: "操作失败" }
+                                                    pluginRows = pluginManager.all()
+                                                }
+                                            )
+                                        }
+                                        if (item.permissions.isNotEmpty()) {
+                                            Text("权限授权", fontWeight = FontWeight.Medium,
+                                                style = MaterialTheme.typography.labelMedium)
+                                            item.permissions.forEach { permission ->
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text(permission.label, style = MaterialTheme.typography.bodySmall)
+                                                        Text(permission.description, style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                    Checkbox(
+                                                        checked = item.grantedPermissions.contains(permission.key),
+                                                        onCheckedChange = { allowed ->
+                                                            runCatching {
+                                                                pluginManager.setPermission(item.id, permission.key, allowed)
+                                                                pluginMessage = if (allowed) "已授权：${permission.label}" else "已撤销：${permission.label}"
+                                                            }.onFailure { pluginMessage = it.message ?: "权限修改失败" }
+                                                            pluginRows = pluginManager.all()
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(onClick = {
+                                                configPlugin = item
+                                                configValue = pluginManager.config(item.id).getString(configKey, "")
+                                            }) { Text("插件配置") }
+                                            Text("内置插件", style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.align(Alignment.CenterVertically),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        item.error?.let { Text("错误：$it", color = MaterialTheme.colorScheme.error) }
                                     }
                                 }
                             }
@@ -239,6 +285,30 @@ private fun LotusApp() {
                     }
                 }
             }
+        }
+
+        configPlugin?.let { selected ->
+            AlertDialog(
+                onDismissRequest = { configPlugin = null },
+                title = { Text("${selected.displayName} · 配置") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = configKey, onValueChange = { configKey = it },
+                            label = { Text("配置键") }, singleLine = true)
+                        OutlinedTextField(value = configValue, onValueChange = { configValue = it },
+                            label = { Text("字符串值") }, singleLine = true)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        runCatching { pluginManager.config(selected.id).putString(configKey, configValue) }
+                            .onFailure { pluginMessage = it.message ?: "保存失败" }
+                        configPlugin = null
+                        pluginMessage = "配置已保存"
+                    }) { Text("保存") }
+                },
+                dismissButton = { TextButton(onClick = { configPlugin = null }) { Text("关闭") } }
+            )
         }
 
         if (showInstallPermission) {

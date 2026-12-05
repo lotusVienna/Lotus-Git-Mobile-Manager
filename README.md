@@ -68,3 +68,10 @@ Never lose the release signing keystore. If the signing key changes, Android wil
 ## Automated GitHub Releases
 
 Push a semantic version tag such as `v1.0.2` to trigger a signed APK build and automatic GitHub Release. One-time GitHub signing secrets are required first. See [docs/RELEASE_AND_UPDATE.md](docs/RELEASE_AND_UPDATE.md).
+
+
+## Plugin System 2.0 (v1.1 foundation)
+
+See [Plugin System 2.0](docs/PLUGIN_SYSTEM_V2.md) for the plugin manifest standard,
+Semantic Versioning, dependency checks, lifecycle persistence, permission grants,
+per-plugin configuration, and the current security boundary.
