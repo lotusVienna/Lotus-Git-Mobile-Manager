@@ -59,3 +59,13 @@ After a verified APK download, LGM now immediately opens the Android package ins
 ## LGM launcher icon alignment
 
 The launcher artwork uses a centered optical composition with a compact wordmark, subtle raised extrusion and a soft contact shadow. Legacy density assets and adaptive foreground assets are generated separately to respect Android's adaptive-icon safe zone. The round legacy icon uses a circular mask.
+
+
+## LGM icon optical positioning (v1.0.10 source revision)
+
+The wordmark retains its previous size. The complete logo artwork is shifted slightly downward to center the LGM letters as the primary visual element; the three lower-right speed strokes remain present and are not used to determine the optical center.
+
+
+## LGM V1.0.11 icon
+
+Updated launcher artwork to the approved solid-purple background with white LGM wordmark and the three lower-right slashes retained. The legacy density icons use the full-size artwork; the adaptive foreground is scaled into Android's safe zone. No updater or release workflow behavior was changed.
