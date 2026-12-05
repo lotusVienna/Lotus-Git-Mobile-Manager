@@ -9,3 +9,8 @@ This package corrects the optical alignment of the LGM foreground mark for Andro
 - App version and update/release workflow are unchanged.
 
 Android launchers may apply their own icon mask and scaling, so final appearance should be verified after installing a newly built APK.
+
+
+## Optical center micro-adjustment 2
+- Shifted the LGM foreground artwork 4 px to the right on the 1024 px source canvas (approximately 0.3 px at common launcher display sizes).
+- Kept the purple background, logo scale, vertical position, and three lower-right accent strokes unchanged.
