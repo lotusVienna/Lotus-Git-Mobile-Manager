@@ -74,3 +74,8 @@ Updated launcher artwork to the approved solid-purple background with white LGM 
 ## LGM icon alignment update
 
 The LGM wordmark has been slightly reduced and centered horizontally and vertically as the primary visual element. The three lower-right slashes remain as secondary decoration and do not affect the wordmark centering. Solid purple background retained.
+
+
+## Icon refinement
+
+Updated LGM launcher artwork with a slightly smaller, visually centered wordmark and retained the three lower-right diagonal slashes. The purple background remains solid. Both legacy density launcher assets and Android adaptive icon foreground/background were refreshed. Automatic GitHub Actions versioning, signing, Release publishing, and in-app update code were left unchanged.
