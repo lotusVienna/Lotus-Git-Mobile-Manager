@@ -4,6 +4,7 @@ import com.lotus.gitmobile.pluginapi.LotusPlugin
 import com.lotus.gitmobile.pluginapi.PluginContext
 import com.lotus.gitmobile.pluginapi.PluginDescriptor
 
+/** Legacy in-process registry retained for compatibility with older internal callers. */
 class PluginRegistry(
     private val context: PluginContext
 ) {
@@ -16,15 +17,24 @@ class PluginRegistry(
     }
 
     fun register(plugin: LotusPlugin) {
-        require(plugin.id.isNotBlank()) { "Plugin id cannot be blank" }
-        require(!plugins.containsKey(plugin.id)) { "Duplicate plugin id: ${plugin.id}" }
-        plugins[plugin.id] = plugin
+        val id = plugin.manifest.id
+        require(id.isNotBlank()) { "Plugin id cannot be blank" }
+        require(!plugins.containsKey(id)) { "Duplicate plugin id: $id" }
+        plugins[id] = plugin
     }
 
-    fun all(): List<Pair<PluginDescriptor, Boolean>> =
-        plugins.values.map {
-            PluginDescriptor(it.id, it.displayName, it.version, it.description) to enabled.contains(it.id)
-        }
+    fun all(): List<Pair<PluginDescriptor, Boolean>> = plugins.values.map { plugin ->
+        val manifest = plugin.manifest
+        PluginDescriptor(
+            id = manifest.id,
+            displayName = manifest.name,
+            version = manifest.version,
+            description = manifest.description,
+            author = manifest.author,
+            dependencies = manifest.dependencies,
+            permissions = manifest.permissions
+        ) to enabled.contains(manifest.id)
+    }
 
     fun setEnabled(id: String, value: Boolean) {
         val plugin = requireNotNull(plugins[id]) { "Unknown plugin: $id" }

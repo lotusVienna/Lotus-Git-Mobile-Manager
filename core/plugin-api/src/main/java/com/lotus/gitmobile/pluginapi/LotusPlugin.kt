@@ -26,7 +26,7 @@ enum class PluginState { INSTALLED, ENABLED, DISABLED, ERROR, UPDATE_AVAILABLE, 
 interface PluginConfigStore {
     fun getString(key: String, defaultValue: String = ""): String
     fun putString(key: String, value: String)
-    fun getBoolean(key: String, defaultValue: Boolean = false)
+    fun getBoolean(key: String, defaultValue: Boolean = false): Boolean
     fun putBoolean(key: String, value: Boolean)
 }
 data class PluginContext(

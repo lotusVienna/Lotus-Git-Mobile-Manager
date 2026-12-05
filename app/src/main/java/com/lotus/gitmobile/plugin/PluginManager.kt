@@ -148,7 +148,7 @@ class PluginManager(private val appContext: Context, private val coreVersion: St
             .getOrElse { JSONObject() }
         @Synchronized override fun getString(key: String, defaultValue: String) = json.optString(key, defaultValue)
         @Synchronized override fun putString(key: String, value: String) { json.put(key, value); save() }
-        @Synchronized override fun getBoolean(key: String, defaultValue: Boolean) = json.optBoolean(key, defaultValue)
+        @Synchronized override fun getBoolean(key: String, defaultValue: Boolean): Boolean = json.optBoolean(key, defaultValue)
         @Synchronized override fun putBoolean(key: String, value: Boolean) { json.put(key, value); save() }
         private fun save() { file.parentFile?.mkdirs(); file.writeText(json.toString(2)) }
     }
