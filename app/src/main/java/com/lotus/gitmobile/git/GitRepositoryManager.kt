@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.api.MergeResult
 import org.eclipse.jgit.api.errors.GitAPIException
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
 import org.eclipse.jgit.transport.RefSpec
@@ -90,7 +91,7 @@ class GitRepositoryManager(context: Context) {
         open(directory).use { git ->
             val result = git.pull().setRemote("origin").setCredentialsProvider(credentials(token)).call()
             when {
-                result.isSuccessful -> if (result.mergeResult?.mergeStatus == org.eclipse.jgit.merge.MergeStatus.ALREADY_UP_TO_DATE) "Pull 完成：已经是最新版本" else "Pull 完成：已更新本地仓库"
+                result.isSuccessful -> if (result.mergeResult?.mergeStatus == MergeResult.MergeStatus.ALREADY_UP_TO_DATE) "Pull 完成：已经是最新版本" else "Pull 完成：已更新本地仓库"
                 else -> "Pull 未完成：${result.mergeResult?.mergeStatus ?: "请检查本地修改或远程冲突"}"
             }
         }
