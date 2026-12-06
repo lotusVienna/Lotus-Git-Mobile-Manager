@@ -93,6 +93,8 @@ private fun LotusApp() {
     var showGitStatusDialog by remember { mutableStateOf(false) }
     var commitDirectory by remember { mutableStateOf<File?>(null) }
     var showCommitDialog by remember { mutableStateOf(false) }
+    var pushDirectory by remember { mutableStateOf<File?>(null) }
+    var showPushDialog by remember { mutableStateOf(false) }
     var commitMessage by remember { mutableStateOf("") }
     var commitAuthorName by remember { mutableStateOf("") }
     var commitAuthorEmail by remember { mutableStateOf("") }
@@ -372,26 +374,32 @@ private fun LotusApp() {
                                             }
                                         }
                                         if (isCloned) {
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                OutlinedButton(enabled = !githubBusy, onClick = {
-                                                    scope.launch {
-                                                        githubBusy = true
-                                                        try {
-                                                            gitStatusDirectory = localDirectory
-                                                            gitStatusReport = gitOperations.status(localDirectory)
-                                                            showGitStatusDialog = true
-                                                        } catch (e: Exception) {
-                                                            githubMessage = e.message ?: "读取 Git 状态失败"
-                                                        } finally { githubBusy = false }
-                                                    }
-                                                }) { Text("Git 状态 / Diff") }
-                                                Button(enabled = !githubBusy, onClick = {
-                                                    commitDirectory = localDirectory
-                                                    commitMessage = ""
-                                                    commitAuthorName = githubAccount?.name.orEmpty()
-                                                    commitAuthorEmail = githubAccount?.login?.let { "$it@users.noreply.github.com" }.orEmpty()
-                                                    showCommitDialog = true
-                                                }) { Text("Commit") }
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    OutlinedButton(enabled = !githubBusy, onClick = {
+                                                        scope.launch {
+                                                            githubBusy = true
+                                                            try {
+                                                                gitStatusDirectory = localDirectory
+                                                                gitStatusReport = gitOperations.status(localDirectory)
+                                                                showGitStatusDialog = true
+                                                            } catch (e: Exception) {
+                                                                githubMessage = e.message ?: "读取 Git 状态失败"
+                                                            } finally { githubBusy = false }
+                                                        }
+                                                    }) { Text("Git 状态 / Diff") }
+                                                    Button(enabled = !githubBusy, onClick = {
+                                                        commitDirectory = localDirectory
+                                                        commitMessage = ""
+                                                        commitAuthorName = githubAccount?.name.orEmpty()
+                                                        commitAuthorEmail = githubAccount?.login?.let { "$it@users.noreply.github.com" }.orEmpty()
+                                                        showCommitDialog = true
+                                                    }) { Text("Commit") }
+                                                }
+                                                OutlinedButton(enabled = !githubBusy && githubPluginReady, onClick = {
+                                                    pushDirectory = localDirectory
+                                                    showPushDialog = true
+                                                }) { Text("Push 到 GitHub") }
                                             }
                                         }
                                         if (isCloned) {
@@ -588,13 +596,58 @@ private fun LotusApp() {
             )
         }
 
+        if (showPushDialog && pushDirectory != null) {
+            val directory = pushDirectory!!
+            AlertDialog(
+                onDismissRequest = { if (!githubBusy) showPushDialog = false },
+                title = { Text("推送到 GitHub") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val branch = runCatching { org.eclipse.jgit.api.Git.open(directory).use { it.repository.branch } }.getOrDefault("未知")
+                        Text("仓库：${directory.name}")
+                        Text("当前分支：$branch")
+                        Text("目标：origin/$branch")
+                        Text("将当前分支的本地提交推送到 GitHub。不会强制推送，也不会自动覆盖远程提交。")
+                        Text("如果 GitHub 上有本地尚未包含的提交，推送会被拒绝；请等待后续 Fetch/Pull 功能，或先使用其他 Git 客户端同步。",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("需要 GitHub Token 具有该仓库 Contents: Read and write 权限。",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !githubBusy, onClick = {
+                        val savedToken = tokenVault.read()
+                        if (savedToken.isNullOrBlank()) {
+                            githubMessage = "没有找到已保存的 GitHub Token，请重新连接。"
+                            showPushDialog = false
+                        } else {
+                            scope.launch {
+                                githubBusy = true
+                                githubMessage = "正在推送到 GitHub…"
+                                try {
+                                    val result = gitOperations.push(directory, savedToken)
+                                    githubMessage = "Push 成功：${result.branch} → origin/${result.branch}\n${result.updates.joinToString("\n")}"
+                                    showPushDialog = false
+                                } catch (e: Exception) {
+                                    githubMessage = e.message ?: "Push 失败"
+                                } finally { githubBusy = false }
+                            }
+                        }
+                    }) { Text(if (githubBusy) "推送中…" else "确认 Push") }
+                },
+                dismissButton = {
+                    TextButton(enabled = !githubBusy, onClick = { showPushDialog = false }) { Text("取消") }
+                }
+            )
+        }
+
         if (showTokenDialog) {
             AlertDialog(
                 onDismissRequest = { showTokenDialog = false },
                 title = { Text("连接 GitHub") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("输入 GitHub Personal Access Token。请先启用 GitHub Integration 并授权网络访问、GitHub 访问。建议使用 Fine-grained token，并授予所需仓库 Metadata: Read 和 Contents: Read-only 权限（用于克隆）。")
+                        Text("输入 GitHub Personal Access Token。请先启用 GitHub Integration 并授权网络访问、GitHub 访问。建议使用 Fine-grained token，并授予所需仓库 Metadata: Read-only 和 Contents: Read and write 权限（Read 用于克隆，Write 用于 Push）。")
                         OutlinedTextField(
                             value = tokenInput, onValueChange = { tokenInput = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,

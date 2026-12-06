@@ -4,6 +4,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.PersonIdent
+import org.eclipse.jgit.transport.RefSpec
+import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
 import org.eclipse.jgit.diff.DiffFormatter
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -76,6 +78,68 @@ class GitOperations {
                 .setCommitter(PersonIdent(authorName.trim(), authorEmail.trim()))
                 .call()
             result.name.take(10)
+        }
+    }
+
+
+    data class PushReport(
+        val branch: String,
+        val remote: String,
+        val updates: List<String>
+    )
+
+    /** Pushes only the current local branch to the same branch on origin. Never force-pushes. */
+    suspend fun push(directory: File, token: String): PushReport = withContext(Dispatchers.IO) {
+        require(token.isNotBlank()) { "GitHub Token 不存在，请重新连接 GitHub。" }
+        open(directory).use { git ->
+            val repository = git.repository
+            val branch = repository.branch
+            require(branch.isNotBlank() && branch != "HEAD") { "当前处于 detached HEAD，无法推送。请先切换到本地分支。" }
+            val remoteUrl = repository.config.getString("remote", "origin", "url")
+                ?: throw IllegalStateException("当前仓库没有配置 origin 远程地址。")
+            val normalizedRemote = remoteUrl.removeSuffix(".git")
+            require(normalizedRemote.startsWith("https://github.com/", ignoreCase = true) ||
+                normalizedRemote.startsWith("http://github.com/", ignoreCase = true) ||
+                normalizedRemote.startsWith("git@github.com:", ignoreCase = true) ||
+                normalizedRemote.startsWith("ssh://git@github.com/", ignoreCase = true)) {
+                "origin 不是 GitHub 仓库地址，已取消推送。"
+            }
+
+            val result = try {
+                git.push()
+                    .setRemote("origin")
+                    .setCredentialsProvider(UsernamePasswordCredentialsProvider("x-access-token", token))
+                    .setRefSpecs(RefSpec("refs/heads/$branch:refs/heads/$branch"))
+                    .setTimeout(45)
+                    .call()
+            } catch (error: Exception) {
+                val detail = error.message.orEmpty()
+                val friendly = when {
+                    detail.contains("non-fast-forward", ignoreCase = true) || detail.contains("rejected", ignoreCase = true) ->
+                        "GitHub 拒绝推送：远程分支可能有新提交。请先 Fetch/Pull 后再尝试。"
+                    detail.contains("auth", ignoreCase = true) || detail.contains("not authorized", ignoreCase = true) || detail.contains("401") || detail.contains("403") ->
+                        "GitHub 认证或权限不足。请确认 Token 对该仓库具有 Contents: Read and write 权限。"
+                    else -> "Push 失败：${detail.ifBlank { error.javaClass.simpleName }}"
+                }
+                throw IllegalStateException(friendly, error)
+            }
+
+            val updates = result.remoteUpdates.map { update ->
+                val status = update.status
+                val message = update.message.orEmpty()
+                when (status) {
+                    org.eclipse.jgit.transport.RemoteRefUpdate.Status.OK -> "${update.remoteName}：推送成功"
+                    org.eclipse.jgit.transport.RemoteRefUpdate.Status.UP_TO_DATE -> "${update.remoteName}：已经是最新"
+                    org.eclipse.jgit.transport.RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD ->
+                        throw IllegalStateException("远程分支领先于本地，拒绝非快进推送。请先 Fetch/Pull。")
+                    org.eclipse.jgit.transport.RemoteRefUpdate.Status.REJECTED_NODELETE,
+                    org.eclipse.jgit.transport.RemoteRefUpdate.Status.REJECTED_REMOTE_CHANGED,
+                    org.eclipse.jgit.transport.RemoteRefUpdate.Status.REJECTED_OTHER_REASON ->
+                        throw IllegalStateException("GitHub 拒绝推送：${message.ifBlank { status.name }}")
+                    else -> "${update.remoteName}：${message.ifBlank { status.name }}"
+                }
+            }
+            PushReport(branch = branch, remote = normalizedRemote, updates = updates)
         }
     }
 

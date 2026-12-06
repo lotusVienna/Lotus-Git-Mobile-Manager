@@ -110,3 +110,7 @@ A fine-grained GitHub token needs Metadata: Read and Contents: Read-only access 
 - Preview unified diffs for staged and unstaged changes.
 - Create local commits with an editable author name, email and commit message.
 - Commit operations are local only; Push/Pull/Fetch and branch management are not included in this milestone.
+
+
+### Git Push
+LGM can push the current local branch to the matching `origin` branch using the saved GitHub token. The token must have repository Contents: Read and write permission. Push never force-updates a branch. Fetch/Pull are not included yet.

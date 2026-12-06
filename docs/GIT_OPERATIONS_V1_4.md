@@ -24,3 +24,24 @@
 - Commit is destructive only in the sense that it records the current working tree in local history; it does not discard working files.
 - All changes are staged together. Review the status/diff before committing.
 - Do not use a repository containing secrets or credentials for test commits.
+
+
+## LGM v1.4 — GitHub Push add-on
+
+- Add a separate **Push 到 GitHub** action for an already-cloned repository.
+- Push uses the encrypted GitHub token from Android Keystore-backed TokenVault.
+- Only the current local branch is pushed to the same branch on `origin`.
+- Force push is explicitly disabled; non-fast-forward updates are rejected.
+- Only HTTPS/SSH GitHub `origin` URLs are accepted.
+- Fine-grained GitHub tokens need repository **Contents: Read and write** permission (Metadata: Read-only is also required).
+- Push does not create a commit. Commit first, then Push.
+- Fetch/Pull and conflict-resolution UI are not included yet. If the remote branch has commits not present locally, GitHub will reject the push; sync using another Git client until Fetch/Pull is implemented.
+
+### Device test checklist
+1. Use a disposable test repository or a new test branch, not the primary `main` branch.
+2. Confirm the GitHub token has Contents: Read and write for that repository.
+3. Edit a harmless text file and create a local Commit.
+4. Open **Push 到 GitHub**, verify repository and branch, then confirm.
+5. Check the same branch on GitHub and confirm the commit appears.
+6. Confirm no other branch was pushed and no force update occurred.
+7. Repeat with a read-only token and confirm the app reports a permission error without losing the local commit.
