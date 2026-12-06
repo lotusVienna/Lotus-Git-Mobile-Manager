@@ -92,6 +92,13 @@ Prefer a fine-grained PAT restricted to the repositories you need. Grant reposit
 
 This release implements GitHub authentication and repository discovery. It does **not** yet implement native Git clone/fetch/pull/commit/push, local working-tree management, branch operations, or conflict resolution. Opening a repository in GitHub is not a substitute for those Git operations; those are the next development stage.
 
-## Git Engine 1.3
 
-The 1.3 development line adds a local Git engine for HTTPS GitHub repositories: Clone, status, Fetch, Pull, Commit, Push and basic local branch create/switch. See [docs/GIT_ENGINE_V1_3.md](docs/GIT_ENGINE_V1_3.md) for storage, safety rules and current limitations.
+## LGM 1.3.30 development update
+
+- Replaced the nested plugin `LazyColumn` with a normal `Column` inside the page's single scroll container to avoid Compose unbounded-height crashes.
+- Added real Git working-copy cloning with JGit; repositories are stored under the app-private `files/repositories/` directory.
+- Added local repository path display, file listing, and ZIP export through Android's document picker.
+- Normalized nullable GitHub profile names, repository descriptions, and default branch values to avoid displaying the literal `null`.
+- Kept the existing launcher icon resources unchanged.
+
+A fine-grained GitHub token needs Metadata: Read and Contents: Read-only access for the selected repositories to clone them.

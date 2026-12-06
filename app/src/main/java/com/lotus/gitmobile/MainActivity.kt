@@ -9,8 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -25,8 +23,8 @@ import com.lotus.gitmobile.plugin.PluginManager
 import com.lotus.gitmobile.github.GitHubApi
 import com.lotus.gitmobile.github.GitHubAccount
 import com.lotus.gitmobile.github.GitHubRepository
+import com.lotus.gitmobile.github.LocalRepositoryStore
 import com.lotus.gitmobile.security.TokenVault
-import com.lotus.gitmobile.git.GitRepositoryManager
 import com.lotus.gitmobile.pluginapi.PluginDescriptor
 import com.lotus.gitmobile.pluginapi.PluginState
 import com.lotus.gitmobile.update.ReleaseInfo
@@ -70,7 +68,7 @@ private fun LotusApp() {
             status = "尚未获得安装授权。请开启允许此来源安装应用，然后点击安装更新。"
         }
     }
-    val pluginManager = remember { PluginManager(context, "1.3.0") }
+    val pluginManager = remember { PluginManager(context, "1.1.0") }
     var pluginRows by remember { mutableStateOf(pluginManager.all()) }
     var pluginMessage by remember { mutableStateOf("") }
     var configPlugin by remember { mutableStateOf<PluginDescriptor?>(null) }
@@ -84,16 +82,30 @@ private fun LotusApp() {
     var showTokenDialog by remember { mutableStateOf(false) }
     var tokenInput by remember { mutableStateOf("") }
     var repoSearch by remember { mutableStateOf("") }
-    val gitManager = remember { GitRepositoryManager(context) }
-    var localGitRepos by remember { mutableStateOf<List<GitRepositoryManager.LocalRepository>>(emptyList()) }
-    var selectedLocalRepo by remember { mutableStateOf<GitRepositoryManager.LocalRepository?>(null) }
-    var localGitMessage by remember { mutableStateOf("") }
-    var localGitBusy by remember { mutableStateOf(false) }
-    var localGitStatus by remember { mutableStateOf<GitRepositoryManager.RepositoryStatus?>(null) }
-    var commitMessageInput by remember { mutableStateOf("") }
-    var branchNameInput by remember { mutableStateOf("") }
-    var showCommitDialog by remember { mutableStateOf(false) }
-    var showBranchDialog by remember { mutableStateOf(false) }
+    val localRepositoryStore = remember(context) { LocalRepositoryStore(context) }
+    var browsingDirectory by remember { mutableStateOf<File?>(null) }
+    var browsingFiles by remember { mutableStateOf<List<File>>(emptyList()) }
+    var exportDirectory by remember { mutableStateOf<File?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val directory = exportDirectory
+        if (uri != null && directory != null) {
+            scope.launch {
+                githubBusy = true
+                githubMessage = "正在导出 ${directory.name}…"
+                try {
+                    localRepositoryStore.exportZip(directory, uri)
+                    githubMessage = "仓库已导出为 ZIP"
+                } catch (e: Exception) {
+                    githubMessage = e.message ?: "导出失败"
+                } finally {
+                    githubBusy = false
+                    exportDirectory = null
+                }
+            }
+        } else {
+            exportDirectory = null
+        }
+    }
     val githubPluginReady = pluginManager.all().firstOrNull { it.id == "com.lotus.plugin.github" }?.let { plugin ->
         plugin.state == PluginState.ENABLED &&
             plugin.grantedPermissions.contains("network.access") &&
@@ -101,7 +113,6 @@ private fun LotusApp() {
     } == true
 
     LaunchedEffect(Unit) {
-        localGitRepos = gitManager.listLocal()
         val savedToken = tokenVault.read()
         if (savedToken != null && githubPluginReady) {
             githubBusy = true
@@ -318,82 +329,41 @@ private fun LotusApp() {
                                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repo.htmlUrl))) }
                                                 .onFailure { githubMessage = "无法打开仓库链接" }
                                         }) { Text("在 GitHub 查看") }
-                                        OutlinedButton(
-                                            enabled = !localGitBusy && githubPluginReady && localGitRepos.none { it.fullName.equals(repo.fullName, true) },
-                                            onClick = {
-                                                val token = tokenVault.read()
-                                                if (token.isNullOrBlank()) {
-                                                    githubMessage = "请先连接 GitHub。"
-                                                } else scope.launch {
-                                                    localGitBusy = true
-                                                    localGitMessage = "正在克隆 ${repo.fullName}…"
-                                                    try {
-                                                        gitManager.clone(repo.fullName, repo.cloneUrl, token)
-                                                        localGitRepos = gitManager.listLocal()
-                                                        localGitMessage = "克隆完成：${repo.fullName}"
-                                                    } catch (e: Exception) {
-                                                        localGitMessage = e.message ?: "克隆失败"
-                                                    } finally { localGitBusy = false }
+                                        val localDirectory = localRepositoryStore.directoryFor(repo)
+                                        val isCloned = localRepositoryStore.isCloned(repo)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Button(
+                                                enabled = !githubBusy && !isCloned && githubPluginReady,
+                                                onClick = {
+                                                    val savedToken = tokenVault.read()
+                                                    if (savedToken.isNullOrBlank()) {
+                                                        githubMessage = "Token 不存在，请重新连接 GitHub。"
+                                                    } else scope.launch {
+                                                        githubBusy = true
+                                                        githubMessage = "正在克隆 ${repo.fullName}…"
+                                                        try {
+                                                            val cloned = localRepositoryStore.clone(repo, savedToken)
+                                                            githubMessage = "克隆成功：${cloned.absolutePath}"
+                                                        } catch (e: Exception) {
+                                                            githubMessage = e.message ?: "克隆失败"
+                                                        } finally { githubBusy = false }
+                                                    }
                                                 }
+                                            ) { Text(if (isCloned) "已克隆" else "克隆到手机") }
+                                            if (isCloned) {
+                                                OutlinedButton(onClick = {
+                                                    browsingDirectory = localDirectory
+                                                    browsingFiles = localRepositoryStore.listFiles(localDirectory)
+                                                }) { Text("查看文件") }
+                                                OutlinedButton(onClick = {
+                                                    exportDirectory = localDirectory
+                                                    exportLauncher.launch("${repo.name}-source.zip")
+                                                }) { Text("导出 ZIP") }
                                             }
-                                        ) { Text(if (localGitBusy) "处理中…" else if (localGitRepos.any { it.fullName.equals(repo.fullName, true) }) "已克隆" else "克隆到手机") }
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text("本地 Git 仓库", style = MaterialTheme.typography.titleLarge)
-                            Text("仓库存储在 LGM 应用私有目录中；卸载应用会删除这些本地仓库。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (localGitMessage.isNotBlank()) Text(localGitMessage, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-                            if (localGitRepos.isEmpty()) InfoCard("尚无本地仓库", "从上方 GitHub 仓库点击“克隆到手机”开始。")
-                            localGitRepos.forEach { localRepo ->
-                                Card(Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                        Text(localRepo.fullName, fontWeight = FontWeight.SemiBold)
-                                        Text("当前分支：${localRepo.currentBranch}", style = MaterialTheme.typography.bodySmall)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                            OutlinedButton(enabled = !localGitBusy, onClick = {
-                                                selectedLocalRepo = localRepo
-                                                scope.launch {
-                                                    localGitBusy = true
-                                                    try { localGitStatus = gitManager.status(localRepo.directory); localGitMessage = "工作区状态已刷新" }
-                                                    catch (e: Exception) { localGitMessage = e.message ?: "读取状态失败" }
-                                                    finally { localGitBusy = false }
-                                                }
-                                            }) { Text("状态") }
-                                            OutlinedButton(enabled = !localGitBusy, onClick = {
-                                                val token = tokenVault.read()
-                                                if (token.isNullOrBlank()) localGitMessage = "GitHub Token 不存在，请重新连接。"
-                                                else scope.launch { localGitBusy = true; try { localGitMessage = gitManager.fetch(localRepo.directory, token); localGitRepos = gitManager.listLocal() } catch (e: Exception) { localGitMessage = e.message ?: "Fetch 失败" } finally { localGitBusy = false } }
-                                            }) { Text("Fetch") }
-                                            OutlinedButton(enabled = !localGitBusy, onClick = {
-                                                val token = tokenVault.read()
-                                                if (token.isNullOrBlank()) localGitMessage = "GitHub Token 不存在，请重新连接。"
-                                                else scope.launch { localGitBusy = true; try { localGitMessage = gitManager.pull(localRepo.directory, token); localGitRepos = gitManager.listLocal() } catch (e: Exception) { localGitMessage = e.message ?: "Pull 失败" } finally { localGitBusy = false } }
-                                            }) { Text("Pull") }
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            OutlinedButton(enabled = !localGitBusy, onClick = { selectedLocalRepo = localRepo; commitMessageInput = ""; showCommitDialog = true }) { Text("Commit") }
-                                            OutlinedButton(enabled = !localGitBusy, onClick = {
-                                                val token = tokenVault.read()
-                                                if (token.isNullOrBlank()) localGitMessage = "GitHub Token 不存在，请重新连接。"
-                                                else scope.launch { localGitBusy = true; try { localGitMessage = gitManager.push(localRepo.directory, token) } catch (e: Exception) { localGitMessage = e.message ?: "Push 失败" } finally { localGitBusy = false } }
-                                            }) { Text("Push") }
-                                            OutlinedButton(enabled = !localGitBusy, onClick = {
-                                                selectedLocalRepo = localRepo
-                                                branchNameInput = ""
-                                                scope.launch {
-                                                    localGitBusy = true
-                                                    try { localGitStatus = gitManager.status(localRepo.directory); showBranchDialog = true }
-                                                    catch (e: Exception) { localGitMessage = e.message ?: "读取分支失败" }
-                                                    finally { localGitBusy = false }
-                                                }
-                                            }) { Text("分支") }
-                                        }
-                                        if (selectedLocalRepo?.directory == localRepo.directory && localGitStatus != null) {
-                                            val st = localGitStatus!!
-                                            Text(if (st.clean) "工作区干净" else "存在未提交修改", color = if (st.clean) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary)
-                                            Text("已暂存：${st.staged.size} · 已修改：${st.changed.size} · 未跟踪：${st.untracked.size}", style = MaterialTheme.typography.bodySmall)
-                                            Text("本地分支：${st.branches.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                                        if (isCloned) {
+                                            Text("本地路径：${localDirectory.absolutePath}", style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -409,8 +379,8 @@ private fun LotusApp() {
                             Text(pluginMessage, color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(pluginRows, key = { it.id }) { item ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pluginRows.forEach { item ->
                                 Card {
                                     Column(Modifier.fillMaxWidth().padding(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -493,7 +463,7 @@ private fun LotusApp() {
                 title = { Text("连接 GitHub") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("输入 GitHub Personal Access Token。请先启用 GitHub Integration 并授权网络访问、GitHub 访问。建议使用 Fine-grained token，并授予所需仓库 Metadata: Read 权限。")
+                        Text("输入 GitHub Personal Access Token。请先启用 GitHub Integration 并授权网络访问、GitHub 访问。建议使用 Fine-grained token，并授予所需仓库 Metadata: Read 和 Contents: Read-only 权限（用于克隆）。")
                         OutlinedTextField(
                             value = tokenInput, onValueChange = { tokenInput = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -530,68 +500,22 @@ private fun LotusApp() {
             )
         }
 
-        if (showCommitDialog && selectedLocalRepo != null) {
+        browsingDirectory?.let { directory ->
             AlertDialog(
-                onDismissRequest = { showCommitDialog = false },
-                title = { Text("Commit · ${selectedLocalRepo!!.fullName}") },
+                onDismissRequest = { browsingDirectory = null },
+                title = { Text("本地仓库文件") },
                 text = {
-                    OutlinedTextField(value = commitMessageInput, onValueChange = { commitMessageInput = it },
-                        modifier = Modifier.fillMaxWidth(), label = { Text("提交说明") }, placeholder = { Text("例如：Update README") })
-                },
-                confirmButton = {
-                    TextButton(enabled = !localGitBusy && commitMessageInput.isNotBlank(), onClick = {
-                        val repo = selectedLocalRepo!!
-                        val account = githubAccount
-                        scope.launch {
-                            localGitBusy = true
-                            try {
-                                localGitMessage = gitManager.commit(repo.directory, commitMessageInput,
-                                    account?.name.orEmpty(), account?.let { "${it.login}@users.noreply.github.com" }.orEmpty())
-                                localGitStatus = gitManager.status(repo.directory)
-                                localGitRepos = gitManager.listLocal()
-                                showCommitDialog = false
-                            } catch (e: Exception) { localGitMessage = e.message ?: "Commit 失败" }
-                            finally { localGitBusy = false }
+                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(directory.absolutePath, style = MaterialTheme.typography.labelSmall)
+                        Text("共 ${browsingFiles.size} 个文件（最多显示 500 个）", style = MaterialTheme.typography.labelSmall)
+                        browsingFiles.forEach { file ->
+                            Text(file.relativeTo(directory).invariantSeparatorsPath,
+                                style = MaterialTheme.typography.bodySmall)
                         }
-                    }) { Text(if (localGitBusy) "提交中…" else "提交") }
-                },
-                dismissButton = { TextButton(onClick = { showCommitDialog = false }) { Text("取消") } }
-            )
-        }
-        if (showBranchDialog && selectedLocalRepo != null) {
-            AlertDialog(
-                onDismissRequest = { showBranchDialog = false },
-                title = { Text("分支管理 · ${selectedLocalRepo!!.fullName}") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("当前分支：${selectedLocalRepo!!.currentBranch}")
-                        localGitStatus?.branches?.forEach { branch ->
-                            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !localGitBusy, onClick = {
-                                val repo = selectedLocalRepo!!
-                                scope.launch {
-                                    localGitBusy = true
-                                    try { localGitMessage = gitManager.checkout(repo.directory, branch); localGitRepos = gitManager.listLocal(); localGitStatus = gitManager.status(repo.directory); showBranchDialog = false }
-                                    catch (e: Exception) { localGitMessage = e.message ?: "切换分支失败" }
-                                    finally { localGitBusy = false }
-                                }
-                            }) { Text("切换到 $branch") }
-                        }
-                        OutlinedTextField(value = branchNameInput, onValueChange = { branchNameInput = it },
-                            modifier = Modifier.fillMaxWidth(), label = { Text("新分支名称") }, singleLine = true)
                     }
                 },
-                confirmButton = {
-                    TextButton(enabled = !localGitBusy && branchNameInput.isNotBlank(), onClick = {
-                        val repo = selectedLocalRepo!!
-                        scope.launch {
-                            localGitBusy = true
-                            try { localGitMessage = gitManager.createBranch(repo.directory, branchNameInput); localGitRepos = gitManager.listLocal(); localGitStatus = gitManager.status(repo.directory); showBranchDialog = false }
-                            catch (e: Exception) { localGitMessage = e.message ?: "创建分支失败" }
-                            finally { localGitBusy = false }
-                        }
-                    }) { Text("创建并切换") }
-                },
-                dismissButton = { TextButton(onClick = { showBranchDialog = false }) { Text("关闭") } }
+                confirmButton = { TextButton(onClick = { browsingDirectory = null }) { Text("关闭") } }
             )
         }
 

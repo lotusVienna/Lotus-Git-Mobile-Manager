@@ -36,7 +36,7 @@ class GitHubApi(private val token: String) {
         val json = request("https://api.github.com/user") as JSONObject
         GitHubAccount(
             login = json.optString("login"),
-            name = json.optString("name").ifBlank { json.optString("login") },
+            name = json.optString("name").takeUnless { it.isBlank() || it == "null" } ?: json.optString("login"),
             avatarUrl = json.optString("avatar_url"),
             publicRepos = json.optInt("public_repos"),
             privateRepos = json.optInt("total_private_repos"),
@@ -55,8 +55,8 @@ class GitHubApi(private val token: String) {
                 result += GitHubRepository(
                     id = item.optLong("id"), name = item.optString("name"),
                     fullName = item.optString("full_name"), owner = owner,
-                    description = item.optString("description"), isPrivate = item.optBoolean("private"),
-                    defaultBranch = item.optString("default_branch", "main"),
+                    description = item.optString("description").takeUnless { it == "null" }.orEmpty(), isPrivate = item.optBoolean("private"),
+                    defaultBranch = item.optString("default_branch").takeUnless { it.isBlank() || it == "null" } ?: "main",
                     htmlUrl = item.optString("html_url"), cloneUrl = item.optString("clone_url"),
                     stars = item.optInt("stargazers_count"), forks = item.optInt("forks_count"),
                     updatedAt = item.optString("updated_at")
