@@ -5,7 +5,7 @@ plugins {
 }
 
 val appVersionCode = providers.gradleProperty("appVersionCode").orElse("1").get().toInt()
-val appVersionName = providers.gradleProperty("appVersionName").orElse("1.2.0").get()
+val appVersionName = providers.gradleProperty("appVersionName").orElse("1.3.0").get()
 
 android {
     namespace = "com.lotus.gitmobile"
@@ -63,5 +63,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.jgit)
+    implementation(libs.slf4j.android)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -91,3 +91,7 @@ Prefer a fine-grained PAT restricted to the repositories you need. Grant reposit
 ### v1.2 scope boundary
 
 This release implements GitHub authentication and repository discovery. It does **not** yet implement native Git clone/fetch/pull/commit/push, local working-tree management, branch operations, or conflict resolution. Opening a repository in GitHub is not a substitute for those Git operations; those are the next development stage.
+
+## Git Engine 1.3
+
+The 1.3 development line adds a local Git engine for HTTPS GitHub repositories: Clone, status, Fetch, Pull, Commit, Push and basic local branch create/switch. See [docs/GIT_ENGINE_V1_3.md](docs/GIT_ENGINE_V1_3.md) for storage, safety rules and current limitations.
