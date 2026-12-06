@@ -24,6 +24,7 @@ import com.lotus.gitmobile.github.GitHubApi
 import com.lotus.gitmobile.github.GitHubAccount
 import com.lotus.gitmobile.github.GitHubRepository
 import com.lotus.gitmobile.github.LocalRepositoryStore
+import com.lotus.gitmobile.github.GitOperations
 import com.lotus.gitmobile.security.TokenVault
 import com.lotus.gitmobile.pluginapi.PluginDescriptor
 import com.lotus.gitmobile.pluginapi.PluginState
@@ -86,6 +87,15 @@ private fun LotusApp() {
     var browsingDirectory by remember { mutableStateOf<File?>(null) }
     var browsingFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var exportDirectory by remember { mutableStateOf<File?>(null) }
+    val gitOperations = remember { GitOperations() }
+    var gitStatusDirectory by remember { mutableStateOf<File?>(null) }
+    var gitStatusReport by remember { mutableStateOf<GitOperations.StatusReport?>(null) }
+    var showGitStatusDialog by remember { mutableStateOf(false) }
+    var commitDirectory by remember { mutableStateOf<File?>(null) }
+    var showCommitDialog by remember { mutableStateOf(false) }
+    var commitMessage by remember { mutableStateOf("") }
+    var commitAuthorName by remember { mutableStateOf("") }
+    var commitAuthorEmail by remember { mutableStateOf("") }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val directory = exportDirectory
         if (uri != null && directory != null) {
@@ -362,6 +372,29 @@ private fun LotusApp() {
                                             }
                                         }
                                         if (isCloned) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                OutlinedButton(enabled = !githubBusy, onClick = {
+                                                    scope.launch {
+                                                        githubBusy = true
+                                                        try {
+                                                            gitStatusDirectory = localDirectory
+                                                            gitStatusReport = gitOperations.status(localDirectory)
+                                                            showGitStatusDialog = true
+                                                        } catch (e: Exception) {
+                                                            githubMessage = e.message ?: "读取 Git 状态失败"
+                                                        } finally { githubBusy = false }
+                                                    }
+                                                }) { Text("Git 状态 / Diff") }
+                                                Button(enabled = !githubBusy, onClick = {
+                                                    commitDirectory = localDirectory
+                                                    commitMessage = ""
+                                                    commitAuthorName = githubAccount?.name.orEmpty()
+                                                    commitAuthorEmail = githubAccount?.login?.let { "$it@users.noreply.github.com" }.orEmpty()
+                                                    showCommitDialog = true
+                                                }) { Text("Commit") }
+                                            }
+                                        }
+                                        if (isCloned) {
                                             Text("本地路径：${localDirectory.absolutePath}", style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
@@ -455,6 +488,104 @@ private fun LotusApp() {
                     }
                 }
             }
+        }
+
+        if (showGitStatusDialog && gitStatusReport != null) {
+            val report = gitStatusReport!!
+            AlertDialog(
+                onDismissRequest = { showGitStatusDialog = false },
+                title = { Text("Git 状态 · ${report.branch}") },
+                text = {
+                    Column(
+                        modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("已暂存 ${report.staged} · 未暂存 ${report.unstaged} · 未跟踪 ${report.untracked}",
+                            style = MaterialTheme.typography.bodySmall)
+                        if (report.isClean) {
+                            Text("工作区干净，没有未提交的更改。")
+                        } else {
+                            report.changes.forEach { change ->
+                                Column {
+                                    Text(change.path, style = MaterialTheme.typography.bodyMedium)
+                                    Text(change.state, style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary)
+                                }
+                                HorizontalDivider()
+                            }
+                            if (report.diffPreview.isNotBlank()) {
+                                Text("Diff 预览", fontWeight = FontWeight.SemiBold)
+                                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
+                                    Text(report.diffPreview, modifier = Modifier.fillMaxWidth().padding(8.dp),
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showGitStatusDialog = false }) { Text("关闭") } },
+                dismissButton = {
+                    TextButton(onClick = {
+                        val directory = gitStatusDirectory
+                        showGitStatusDialog = false
+                        if (directory != null) {
+                            commitDirectory = directory
+                            commitMessage = ""
+                            commitAuthorName = githubAccount?.name.orEmpty()
+                            commitAuthorEmail = githubAccount?.login?.let { "$it@users.noreply.github.com" }.orEmpty()
+                            showCommitDialog = true
+                        }
+                    }, enabled = !report.isClean) { Text("提交更改") }
+                }
+            )
+        }
+
+        if (showCommitDialog && commitDirectory != null) {
+            AlertDialog(
+                onDismissRequest = { showCommitDialog = false },
+                title = { Text("创建本地 Commit") },
+                text = {
+                    Column(
+                        modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("将当前仓库中的新增、修改和删除文件全部暂存并提交。此操作只创建本地提交，不会推送到 GitHub。")
+                        OutlinedTextField(
+                            value = commitMessage, onValueChange = { commitMessage = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("提交信息") },
+                            placeholder = { Text("例如：Update README") }
+                        )
+                        OutlinedTextField(
+                            value = commitAuthorName, onValueChange = { commitAuthorName = it },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("提交者名称") }
+                        )
+                        OutlinedTextField(
+                            value = commitAuthorEmail, onValueChange = { commitAuthorEmail = it },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("提交者邮箱") }
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !githubBusy && commitMessage.isNotBlank() && commitAuthorName.isNotBlank() && commitAuthorEmail.contains('@'), onClick = {
+                        val directory = commitDirectory ?: return@TextButton
+                        scope.launch {
+                            githubBusy = true
+                            githubMessage = "正在创建本地 Commit…"
+                            try {
+                                val hash = gitOperations.commit(directory, commitMessage, commitAuthorName, commitAuthorEmail)
+                                githubMessage = "Commit 成功：$hash"
+                                showCommitDialog = false
+                                gitStatusReport = gitOperations.status(directory)
+                            } catch (e: Exception) {
+                                githubMessage = e.message ?: "Commit 失败"
+                            } finally { githubBusy = false }
+                        }
+                    }) { Text(if (githubBusy) "提交中…" else "创建 Commit") }
+                },
+                dismissButton = { TextButton(onClick = { showCommitDialog = false }) { Text("取消") } }
+            )
         }
 
         if (showTokenDialog) {

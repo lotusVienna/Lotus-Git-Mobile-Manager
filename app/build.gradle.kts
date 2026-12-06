@@ -5,7 +5,7 @@ plugins {
 }
 
 val appVersionCode = providers.gradleProperty("appVersionCode").orElse("1").get().toInt()
-val appVersionName = providers.gradleProperty("appVersionName").orElse("1.3.30").get()
+val appVersionName = providers.gradleProperty("appVersionName").orElse("1.4.0").get()
 
 android {
     namespace = "com.lotus.gitmobile"

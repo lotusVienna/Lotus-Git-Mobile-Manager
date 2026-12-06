@@ -102,3 +102,11 @@ This release implements GitHub authentication and repository discovery. It does 
 - Kept the existing launcher icon resources unchanged.
 
 A fine-grained GitHub token needs Metadata: Read and Contents: Read-only access for the selected repositories to clone them.
+
+
+## LGM v1.4.0 — Local Git Commit & Diff
+
+- Inspect local Git working-tree status (staged, modified, deleted, untracked, conflicts).
+- Preview unified diffs for staged and unstaged changes.
+- Create local commits with an editable author name, email and commit message.
+- Commit operations are local only; Push/Pull/Fetch and branch management are not included in this milestone.
