@@ -124,7 +124,9 @@ class GitOperations {
                 throw IllegalStateException(friendly, error)
             }
 
-            val updates = result.remoteUpdates.map { update ->
+            // JGit PushCommand.call() returns an Iterable<PushResult>, not a single PushResult.
+            // Collect remote updates from every result before mapping their statuses.
+            val updates = result.flatMap { pushResult -> pushResult.remoteUpdates }.map { update ->
                 val status = update.status
                 val message = update.message.orEmpty()
                 when (status) {
