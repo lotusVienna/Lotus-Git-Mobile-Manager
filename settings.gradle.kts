@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "LGM"
-include(":app", ":core:plugin-api")
+include(":app")

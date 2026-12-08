@@ -1,116 +1,39 @@
-# LGM (Lotus GitHub Manager)
+# LotusGit 手机版（Lotus-Git-Mobile-Manager）
 
-Android modular Git management app scaffold. Version: `1.0.0`.
+电脑版 LotusGit 的手机版：在外面用手机也能克隆、改文件、提交、推送、打 Tag、跟踪构建、回滚。
+界面沿用原来的 Compose / Material 3 风格，功能整体重写（旧的插件系统已移除）。
 
-## Included in V1.0.0
+## 功能
+| 功能 | 说明 |
+|---|---|
+| 多账号 | 添加多个 GitHub 账号（Personal Access Token，Android Keystore 加密保存）。每个仓库用它所属账号的 Token，不会串号 |
+| 在线仓库 | 列出账号下全部仓库，标注“本地存在/已登记”“本地存在”“已登记/本地缺失”“仅在线”，可克隆、登记 |
+| 任意路径 | 默认放应用私有目录；也可选应用外部目录或自定义路径（授权“所有文件访问”）。克隆、登记、改路径、设置默认位置都有“选择文件夹”按钮（支持内部存储和 SD 卡） |
+| 发布 | 先选版本号（回车=最新+1）→ 检查文件变化 → 提交信息 → 提交、同步、推送、打 Tag。自动构建的仓库不选版本号 |
+| 分支 | 切换/新建分支；所有分支共用同一个文件夹，发布时会提醒当前分支和影响 |
+| 构建状态 | 最近 8 次构建，推送后自动跟踪构建结果（可随时停止等待） |
+| 下载页面 | 一键打开 Releases / Actions / 仓库主页 |
+| 回滚 | 回退分支并清理所有更高版本的 Release 和 Tag（输入 ROLLBACK 版本号确认） |
+| 删除 | 只删记录，或连本地文件夹一起清除（先提示未提交/未推送的内容，输入仓库名确认） |
+| 文件 | 浏览、编辑文本、新建、导入文件、导入 ZIP（自动去掉外层文件夹，防 zip-slip）、查看变化和 Diff |
+| 应用更新 | 沿用 GitHub Releases + SHA-256 校验，更新源 lotusVienna/Lotus-Git-Mobile-Manager |
 
-- Jetpack Compose application shell
-- Home, Repositories, Plugin Center and Settings pages
-- `core:plugin-api` module and plugin lifecycle interface
-- Built-in plugin registry with enable/disable
-- GitHub Releases update checker
-- APK download and optional SHA-256 digest verification
-- Android package installer handoff using FileProvider
+## 两种发布方式（每个仓库单独设置）
+- **自动构建**：推送即构建，不打 Tag，不选版本号（版本由工作流自己处理）。
+- **打 Tag**：发布时先选版本号，推送后打 Tag 触发构建。
+克隆/登记时会读取工作流自动判断，也可以在“项目设置”里改。
 
-## Requirements
+## 创建 Token
+GitHub → Settings → Developer settings → Personal access tokens。
+- Classic：勾选 `repo`、`workflow`（最省事）。
+- Fine-grained：给所需仓库 Contents 读写、Actions 只读、Metadata 只读。
 
-- Cloud build via GitHub Actions (no Android Studio required locally).
-- GitHub repository: `lotusVienna/Lotus-Git-Mobile-Manager`
-- GitHub Actions provisions JDK 17 and Android SDK Platform 35 automatically.
+## 构建与发布
+推送到 `main` 后由 GitHub Actions 自动构建并发布签名 APK（版本号 `2.0.<构建序号>`）。
+所需的 Secrets 和签名流程与旧版相同，见 `docs/RELEASE_AND_UPDATE.md`。
+签名没变，可以直接覆盖安装旧版；旧版里的“检查应用更新”也能更新到这一版。
 
-You can also build locally with JDK 17, Android SDK Platform 35 and Gradle 8.9.
-
-## Configure update repository
-
-Edit `app/build.gradle.kts`:
-
-```kotlin
-buildConfigField("String", "GITHUB_OWNER", "\"lotusVienna\"")
-buildConfigField("String", "GITHUB_REPO", "\"Lotus-Git-Mobile-Manager\"")
-```
-
-Publish a GitHub Release with a version tag such as `v1.0.1` and attach the signed APK.
-The updater reads the latest public GitHub Release and selects the first `.apk` asset.
-
-GitHub's release asset `digest` field is used for SHA-256 verification when provided.
-If GitHub does not provide a digest, the app currently proceeds without digest verification.
-For production, publish a signed checksum manifest and require verification.
-
-## Important Android update behavior
-
-Android does not permit an ordinary third-party application to silently replace itself.
-This app downloads the APK and opens the system package installer. The user must confirm.
-On Android 8+, the user may need to allow installing unknown apps for LGM.
-
-The APK used for an update must:
-- use the same `applicationId`
-- be signed with the same signing key as the installed app
-- have a higher `versionCode`
-
-Never lose the release signing keystore. If the signing key changes, Android will reject in-place updates.
-
-## Current limitations
-
-- Git operations are not implemented yet; Repositories is a framework page.
-- Plugin API and built-in plugin registration are implemented, but third-party downloadable code execution is intentionally not enabled.
-- Plugin packages, signature verification, permission sandboxing and rollback are planned for later versions.
-- GitHub updater currently targets a public repository and the latest Release.
-
-## Suggested next milestone: V1.1
-
-- Plugin catalog JSON and signed plugin metadata
-- Plugin package install/update/uninstall
-- Persistent plugin enable/disable state
-- Git engine integration (JGit)
-- GitHub authentication using Android Keystore-backed encrypted storage
-
-
-## Automated GitHub Releases
-
-Push a semantic version tag such as `v1.0.2` to trigger a signed APK build and automatic GitHub Release. One-time GitHub signing secrets are required first. See [docs/RELEASE_AND_UPDATE.md](docs/RELEASE_AND_UPDATE.md).
-
-
-## Plugin System 2.0 (v1.1 foundation)
-
-See [Plugin System 2.0](docs/PLUGIN_SYSTEM_V2.md) for the plugin manifest standard,
-Semantic Versioning, dependency checks, lifecycle persistence, permission grants,
-per-plugin configuration, and the current security boundary.
-
-## LGM v1.2 — GitHub account and repository browser
-
-- Connect a GitHub account with a Personal Access Token (PAT).
-- Validate the token against `GET /user` before saving it.
-- Store the token encrypted with AES-GCM; the AES key is generated and held by Android Keystore.
-- Restore the saved connection and list repositories available to the authenticated user (including repositories shared through collaboration or organization membership, subject to token permissions).
-- Search repositories by full name or description and open the repository on GitHub.
-
-### Token permissions
-
-Prefer a fine-grained PAT restricted to the repositories you need. Grant repository **Metadata: Read-only** to list repositories. Organization repositories may also require organization approval or membership authorization. Do not share your token or commit it to source control.
-
-### v1.2 scope boundary
-
-This release implements GitHub authentication and repository discovery. It does **not** yet implement native Git clone/fetch/pull/commit/push, local working-tree management, branch operations, or conflict resolution. Opening a repository in GitHub is not a substitute for those Git operations; those are the next development stage.
-
-
-## LGM 1.3.30 development update
-
-- Replaced the nested plugin `LazyColumn` with a normal `Column` inside the page's single scroll container to avoid Compose unbounded-height crashes.
-- Added real Git working-copy cloning with JGit; repositories are stored under the app-private `files/repositories/` directory.
-- Added local repository path display, file listing, and ZIP export through Android's document picker.
-- Normalized nullable GitHub profile names, repository descriptions, and default branch values to avoid displaying the literal `null`.
-- Kept the existing launcher icon resources unchanged.
-
-A fine-grained GitHub token needs Metadata: Read and Contents: Read-only access for the selected repositories to clone them.
-
-
-## LGM v1.4.0 — Local Git Commit & Diff
-
-- Inspect local Git working-tree status (staged, modified, deleted, untracked, conflicts).
-- Preview unified diffs for staged and unstaged changes.
-- Create local commits with an editable author name, email and commit message.
-- Commit operations are local only; Push/Pull/Fetch and branch management are not included in this milestone.
-
-
-### Git Push
-LGM can push the current local branch to the matching `origin` branch using the saved GitHub token. The token must have repository Contents: Read and write permission. Push never force-updates a branch. Fetch/Pull are not included yet.
+## 已知限制
+- 推送、克隆在应用里运行，不是后台服务：操作过程中不要切走应用或锁屏太久。
+- 手机上的“推送冲突”只会自动做 `pull --rebase`，遇到冲突会放弃并提示到电脑上处理。
+- 回滚需要 Token 有 Contents 写权限；分支受保护时会被 GitHub 拒绝（此时不会删除任何 Release 或 Tag）。
