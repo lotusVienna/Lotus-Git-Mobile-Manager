@@ -36,7 +36,7 @@ import com.lotus.gitmobile.data.PublishMode
 import com.lotus.gitmobile.git.GitEngine
 import java.io.File
 
-private enum class ProjectDialog { PUBLISH, BUILD, DOWNLOAD, BRANCH, ROLLBACK, SETTINGS, DELETE }
+private enum class ProjectDialog { PUBLISH, BUILD, DOWNLOAD, BRANCH, SYNC, ROLLBACK, SETTINGS, DELETE }
 
 @Composable
 fun ProjectScreen(model: AppModel, project: Project, onClose: () -> Unit) {
@@ -71,7 +71,7 @@ fun ProjectScreen(model: AppModel, project: Project, onClose: () -> Unit) {
                 Text("${project.owner}/${project.repo} · @${project.account}")
                 NoteText("路径：${project.path}")
                 if (current == null) {
-                    NoteText("本地路径缺失或不是 Git 仓库，请到“项目设置”修改路径，或重新克隆。", isError = true)
+                    NoteText("本地路径缺失或不是 Git 仓库。点“同步远程”可以从 GitHub 重新克隆，或到“项目设置”修改路径。", isError = true)
                 } else {
                     NoteText("当前分支：$current    登记分支：${project.branch}", isError = current != project.branch)
                 }
@@ -85,6 +85,7 @@ fun ProjectScreen(model: AppModel, project: Project, onClose: () -> Unit) {
         OutlinedButton(onClick = { dialog = ProjectDialog.BUILD }, modifier = Modifier.fillMaxWidth()) { Text("查看构建状态") }
         OutlinedButton(onClick = { dialog = ProjectDialog.DOWNLOAD }, modifier = Modifier.fillMaxWidth()) { Text("打开 GitHub 下载页面") }
         OutlinedButton(onClick = { dialog = ProjectDialog.BRANCH }, modifier = Modifier.fillMaxWidth(), enabled = current != null) { Text("切换分支") }
+        OutlinedButton(onClick = { dialog = ProjectDialog.SYNC }, modifier = Modifier.fillMaxWidth()) { Text("同步远程（拉取更新 / 重新克隆）") }
         OutlinedButton(onClick = { showFiles = true }, modifier = Modifier.fillMaxWidth(), enabled = current != null) { Text("文件（浏览 / 编辑 / 导入）") }
         OutlinedButton(onClick = { dialog = ProjectDialog.ROLLBACK }, modifier = Modifier.fillMaxWidth(), enabled = current != null) { Text("回滚版本并清理所有更高版本") }
         OutlinedButton(onClick = { dialog = ProjectDialog.SETTINGS }, modifier = Modifier.fillMaxWidth()) { Text("项目设置") }
@@ -100,6 +101,7 @@ fun ProjectScreen(model: AppModel, project: Project, onClose: () -> Unit) {
         ProjectDialog.BUILD -> BuildStatusDialog(model, project, onClose = closeDialog)
         ProjectDialog.DOWNLOAD -> DownloadDialog(project, onClose = closeDialog)
         ProjectDialog.BRANCH -> BranchDialog(model, project, onClose = closeDialog)
+        ProjectDialog.SYNC -> SyncDialog(model, project, onClose = closeDialog)
         ProjectDialog.ROLLBACK -> RollbackDialog(model, project, onClose = closeDialog)
         ProjectDialog.SETTINGS -> ProjectSettingsDialog(model, project, onClose = closeDialog)
         ProjectDialog.DELETE -> DeleteDialog(model, project, onClose = closeDialog, onDeleted = { dialog = null; onClose() })
