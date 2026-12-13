@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lotus.gitmobile.data.Account
+import com.lotus.gitmobile.data.MediaGuard
 import com.lotus.gitmobile.data.Project
 import com.lotus.gitmobile.data.PublishMode
 import com.lotus.gitmobile.data.Registry
@@ -36,6 +37,8 @@ class AppModel(val context: Context) {
         private set
     var customRoot by mutableStateOf("")
         private set
+    var hideFromGallery by mutableStateOf(true)
+        private set
 
     var notice by mutableStateOf("")
     var busy by mutableStateOf(false)
@@ -52,6 +55,7 @@ class AppModel(val context: Context) {
         runCatching { registry.load() }
         refresh()
         migrateLegacyToken()
+        applyGalleryGuard()
     }
 
     private fun refresh() {
@@ -59,6 +63,7 @@ class AppModel(val context: Context) {
         projects = registry.projects
         storageMode = registry.storageMode
         customRoot = registry.customRoot
+        hideFromGallery = registry.hideFromGallery
     }
 
     fun say(message: String) { notice = message }
@@ -139,6 +144,7 @@ class AppModel(val context: Context) {
         registry.projects = registry.projects + project
         registry.save()
         refresh()
+        if (registry.hideFromGallery) MediaGuard.hide(dir)
         return project
     }
 
@@ -170,6 +176,22 @@ class AppModel(val context: Context) {
             .any { target.startsWith(it.canonicalPath) }
         if (!inApp && !hasAllFilesAccess()) {
             throw IllegalStateException("这个路径在应用目录之外，需要先到“设置”页授权“所有文件访问”。")
+        }
+    }
+
+    /** 开启/关闭“对相册隐藏仓库图片”，并立刻对所有已登记仓库生效。 */
+    fun updateHideFromGallery(on: Boolean) {
+        registry.hideFromGallery = on
+        registry.save()
+        refresh()
+        applyGalleryGuard()
+    }
+
+    private fun applyGalleryGuard() {
+        val on = registry.hideFromGallery
+        val dirs = registry.projects.map { File(it.path) }
+        scope.launch {
+            withContext(Dispatchers.IO) { dirs.forEach { if (on) MediaGuard.hide(it) else MediaGuard.unhide(it) } }
         }
     }
 
@@ -223,12 +245,12 @@ class AppModel(val context: Context) {
     }
 
     /** 克隆并登记。发布方式根据仓库的工作流自动判断，之后可在项目设置里改。 */
-    suspend fun cloneAndRegister(account: Account, repo: GitHubRepository, dir: File): Project {
+    suspend fun cloneAndRegister(account: Account, repo: GitHubRepository, dir: File, branch: String): Project {
         val token = requireToken(account.login)
-        GitEngine.clone(repo.cloneUrl, dir, token, repo.defaultBranch)
+        GitEngine.clone(repo.cloneUrl, dir, token, branch)
         val detected = runCatching { GitHubApi(token).detectMode(repo.owner, repo.name) }.getOrNull()
         val mode = if (detected == "Push") PublishMode.PUSH else PublishMode.TAG
-        return addProject(account, repo.owner, repo.name, dir, repo.defaultBranch, mode, true)
+        return addProject(account, repo.owner, repo.name, dir, branch, mode, true)
     }
 
     /** 登记一个已经在手机上的仓库文件夹（任意路径）。 */

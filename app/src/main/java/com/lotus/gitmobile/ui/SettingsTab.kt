@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -76,6 +77,22 @@ fun SettingsTab(model: AppModel) {
                         model.say("已保存存储位置")
                     }
                 }) { Text("保存存储位置") }
+            }
+        }
+
+        // ---- 相册 ----
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("对手机相册隐藏仓库里的图片", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Switch(checked = model.hideFromGallery, onCheckedChange = { model.updateHideFromGallery(it) })
+                }
+                NoteText(
+                    "开启后，每个仓库文件夹里会放一个 .nomedia 文件，相册和媒体库就不会扫描里面的设计图和素材。" +
+                        "这个文件只在手机本地生效（写进了 .git/info/exclude），不会出现在“变化”里，也不会推送到 GitHub。" +
+                        "放在应用私有目录的仓库本来就不会被扫描，这个开关主要对外部目录和自定义路径有用。" +
+                        "已经被相册收录过的图片，可能要重启手机或清除“相册/媒体存储”缓存后才会消失。"
+                )
             }
         }
 

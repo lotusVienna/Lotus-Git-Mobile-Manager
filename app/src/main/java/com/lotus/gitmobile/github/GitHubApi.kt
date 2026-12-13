@@ -73,6 +73,16 @@ class GitHubApi(private val token: String) {
         parseRepo(request("GET", "https://api.github.com/repos/$owner/$repo") as JSONObject)
     }
 
+    suspend fun branches(owner: String, repo: String): List<String> = withContext(Dispatchers.IO) {
+        val result = mutableListOf<String>()
+        for (page in 1..10) {
+            val array = request("GET", "https://api.github.com/repos/$owner/$repo/branches?per_page=100&page=$page") as JSONArray
+            for (i in 0 until array.length()) result += array.getJSONObject(i).optString("name")
+            if (array.length() < 100) break
+        }
+        result
+    }
+
     suspend fun tags(owner: String, repo: String): List<GitHubTag> = withContext(Dispatchers.IO) {
         val result = mutableListOf<GitHubTag>()
         for (page in 1..30) {

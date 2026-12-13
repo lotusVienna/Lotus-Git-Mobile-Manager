@@ -35,6 +35,7 @@ import com.lotus.gitmobile.AppModel
 import com.lotus.gitmobile.data.Project
 import com.lotus.gitmobile.git.GitEngine
 import com.lotus.gitmobile.github.GitHubRepository
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 @Composable
@@ -165,6 +166,21 @@ private fun CloneDialog(
 ) {
     val existing = model.findProject(repo.owner, repo.name)
     var path by remember { mutableStateOf(existing?.path ?: model.defaultPath(repo.owner, repo.name).absolutePath) }
+    var branch by remember { mutableStateOf(existing?.branch ?: repo.defaultBranch) }
+    var branches by remember { mutableStateOf<List<String>>(emptyList()) }
+    var branchLoading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(repo.fullName) {
+        try {
+            val all = model.api(model.browseLogin).branches(repo.owner, repo.name)
+            branches = listOf(repo.defaultBranch) + all.filter { it != repo.defaultBranch }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        } finally {
+            branchLoading = false
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -180,22 +196,38 @@ private fun CloneDialog(
                     modifier = Modifier.fillMaxWidth(), label = { Text("本地路径") }
                 )
                 FolderPickButton(model, "选择存放位置（在里面创建 ${repo.name}）") { path = it.trimEnd('/') + "/" + repo.name }
-                NoteText("克隆后会读取这个仓库的构建工作流，自动判断发布方式（之后可在项目设置里改）。")
+                Text("克隆哪个分支", fontWeight = FontWeight.SemiBold)
+                if (branchLoading) NoteText("正在读取分支列表…")
+                if (branches.isNotEmpty()) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        branches.take(30).forEach { name ->
+                            if (name == branch) Button(onClick = { branch = name }) { Text(name) }
+                            else OutlinedButton(onClick = { branch = name }) { Text(name) }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = branch, onValueChange = { branch = it },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("分支名（默认分支是 ${repo.defaultBranch}，也可以直接输入）") }
+                )
+                NoteText("所有分支的内容都会下载，克隆后停在你选的分支上；之后可以在项目页“切换分支”。克隆后会读取构建工作流，自动判断发布方式（可在项目设置里改）。")
             }
         },
         confirmButton = {
             TextButton(enabled = path.isNotBlank() && !model.busy, onClick = {
                 val dir = File(path.trim().trim('"'))
                 val login = model.browseLogin
+                val chosen = branch.trim().ifBlank { repo.defaultBranch }
                 onDismiss()
                 model.launchBusy("正在克隆 ${repo.fullName}…") {
                     model.checkPathAllowed(dir)
                     val acct = model.findAccount(login) ?: throw IllegalStateException("请先选择账号")
                     val project = if (existing != null) {
-                        GitEngine.clone(repo.cloneUrl, dir, model.requireToken(acct.login), repo.defaultBranch)
+                        GitEngine.clone(repo.cloneUrl, dir, model.requireToken(acct.login), chosen)
                         existing
                     } else {
-                        model.cloneAndRegister(acct, repo, dir)
+                        model.cloneAndRegister(acct, repo, dir, chosen)
                     }
                     model.browseLocal = model.scanLocal()
                     model.say("克隆完成：${project.name}（发布方式：${project.modeText}）")

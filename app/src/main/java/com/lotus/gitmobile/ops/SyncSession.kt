@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lotus.gitmobile.AppModel
+import com.lotus.gitmobile.data.MediaGuard
 import com.lotus.gitmobile.data.Project
 import com.lotus.gitmobile.git.GitEngine
 import kotlinx.coroutines.CancellationException
@@ -157,6 +158,7 @@ class SyncSession(private val model: AppModel, val project: Project) {
                 }
                 val renamed = withContext(Dispatchers.IO) { tmp.renameTo(target) }
                 if (!renamed) throw IllegalStateException("重命名失败。新克隆的内容保留在：${tmp.absolutePath}")
+                if (model.hideFromGallery) withContext(Dispatchers.IO) { MediaGuard.hide(target) }
                 add("重新克隆完成，本地已和 GitHub 一致。")
                 success = true
             } catch (e: CancellationException) {

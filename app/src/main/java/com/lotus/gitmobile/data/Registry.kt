@@ -12,6 +12,8 @@ class Registry(private val context: Context) {
     /** private = 应用私有目录；external = 应用外部目录；custom = 自定义路径（需要“所有文件访问”授权） */
     var storageMode: String = "private"
     var customRoot: String = ""
+    /** 对手机相册隐藏仓库里的图片（放 .nomedia）。默认开启。 */
+    var hideFromGallery: Boolean = true
     var accounts: List<Account> = emptyList()
     var projects: List<Project> = emptyList()
 
@@ -20,6 +22,7 @@ class Registry(private val context: Context) {
         val root = JSONObject(file.readText(Charsets.UTF_8))
         storageMode = root.optString("storageMode", "private").ifBlank { "private" }
         customRoot = root.optString("customRoot", "")
+        hideFromGallery = root.optBoolean("hideFromGallery", true)
 
         val accountList = mutableListOf<Account>()
         val accountArray = root.optJSONArray("accounts") ?: JSONArray()
@@ -52,6 +55,7 @@ class Registry(private val context: Context) {
         val root = JSONObject()
         root.put("storageMode", storageMode)
         root.put("customRoot", customRoot)
+        root.put("hideFromGallery", hideFromGallery)
         val accountArray = JSONArray()
         accounts.forEach {
             accountArray.put(JSONObject().put("login", it.login).put("name", it.name).put("email", it.email))
